@@ -246,7 +246,7 @@ static const int UPDATE_TWINCODE_DONE = 1 << 7;
 - (void)onUpdateTwincodeOutbound:(nullable TLTwincodeOutbound *)twincodeOutbound errorCode:(TLBaseServiceErrorCode)errorCode {
     DDLogVerbose(@"%@ onUpdateTwincodeOutbound: errorCode=%ud twincodeOutbound=%@", LOG_TAG, errorCode, twincodeOutbound);
 
-    if (errorCode == TLBaseServiceErrorCodeItemNotFound && self.accountMigration) {
+    if ((errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) && self.accountMigration) {
         // It can happen that the twincode has been deleted but we still have the AccountMigration object.
         // This occurs during a successful migration because we are sending the database to the peer and
         // once the migration is done, we delete and unbind the twincode on the first device.  When we start

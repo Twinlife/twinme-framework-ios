@@ -454,7 +454,7 @@ static const int CREATE_GROUP_DONE = 1 << 13;
 - (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(NSString *)errorParameter {
     DDLogVerbose(@"%@ onErrorWithOperationId: %d errorCode: %d errorParameter: %@", LOG_TAG, operationId, errorCode, errorParameter);
 
-    if (operationId == GET_INVITATION_TWINCODE && errorCode == TLBaseServiceErrorCodeItemNotFound) {
+    if (operationId == GET_INVITATION_TWINCODE && (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired)) {
         [self.invitations removeObjectAtIndex:0];
         self.state &= ~(GET_INVITATION_TWINCODE | GET_INVITATION_TWINCODE_DONE);
         self.invitationTwincodeOutboundId = nil;
@@ -462,7 +462,7 @@ static const int CREATE_GROUP_DONE = 1 << 13;
         return;
     }
     
-    if (operationId == CREATE_GROUP && errorCode == TLBaseServiceErrorCodeItemNotFound) {
+    if (operationId == CREATE_GROUP && (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired)) {
         [self.invitations removeObjectAtIndex:0];
         self.state &= ~(GET_INVITATION_TWINCODE | GET_INVITATION_TWINCODE_DONE | CREATE_GROUP);
         self.invitationTwincodeOutboundId = nil;

@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2023-2025 twinlife SA.
+ *  Copyright (c) 2023-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -15,8 +15,12 @@
 #import <Twinlife/TLTwincodeInboundService.h>
 
 #import "TLSpace.h"
+#import "TLSettings.h"
+#import "TLSettings+Private.h"
 #import "TLCapabilities.h"
 #import "TLTwinmeRepositoryObject.h"
+#import "TLTwinmeContextImpl.h"
+#import "TLSaveObjectAction.h"
 
 //
 // Implementation: TLTwinmeObjectFactory
@@ -162,6 +166,32 @@
     }
 }
 
+- (void)setBooleanWithName:(nonnull NSString *)name value:(BOOL)value twinmeContext:(nonnull TLTwinmeContext *)twinmeContext {
+    
+    [self setStringWithName:name value:value ? @"1" : @"0" twinmeContext:twinmeContext];
+}
+
+- (void)setNumberWithName:(nonnull NSString *)name value:(int64_t)value twinmeContext:(nonnull TLTwinmeContext *)twinmeContext {
+    
+    [self setStringWithName:name value:[NSString stringWithFormat:@"%lld", value] twinmeContext:twinmeContext];
+}
+
+- (void)setStringWithName:(nonnull NSString *)name value:(nullable NSString *)value twinmeContext:(nonnull TLTwinmeContext *)twinmeContext {
+    
+
+    @synchronized (self) {
+        if (!self.properties) {
+            self.properties = [[NSMutableDictionary alloc] init];
+        }
+
+        [self.properties setObject:value forKey:name];
+    }
+
+    // We must use an action to save the object to make sure we wait for the onTwinlifeReady().
+    TLSaveObjectAction *action =  [[TLSaveObjectAction alloc] initWithTwinmeContext:twinmeContext object:self withBlock:nil];
+    [action start];
+}
+
 @end
 
 //
@@ -183,7 +213,7 @@
 }
 
 - (nullable TLImageId *)avatarId {
-
+    
     @synchronized (self) {
         return self.peerTwincodeOutbound ? self.peerTwincodeOutbound.avatarId : nil;
     }

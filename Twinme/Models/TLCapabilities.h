@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2021-2025 twinlife SA.
+ *  Copyright (c) 2021-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -14,27 +14,30 @@
 typedef enum {
     /// The twincode is an invitation
     TLTwincodeKindInvitation,
-
+    
     /// The twincode is a simple contact relation.
     TLTwincodeKindContact,
-
+    
     /// The twincode is a group twincode.
     TLTwincodeKindGroup,
-
+    
     /// The twincode is a group member.
     TLTwincodeKindGroupMember,
-
-    /// The twincode is a twinroom with specific capabilities.
+    
+    /// The twincode is a twinroom with specific capabilities (represented by a Contact)..
     TLTwincodeKindTwinroom,
-
+    
     /// The twincode is used for account migration.
     TLTwincodeKindAccountMigration,
-
+    
     /// The twincode describes a managed space.
     TLTwincodeKindSpace,
     
     /// The twincode describes a managed space.
-    TLTwincodeKindCallReceiver
+    TLTwincodeKindCallReceiver,
+
+    /// The twincode is a conference link (represented by a CallReceiver).
+    TLTwincodeKindConference
 } TLTwincodeKind;
 
 typedef NS_OPTIONS(NSInteger, TLVideoZoomable) {
@@ -44,6 +47,15 @@ typedef NS_OPTIONS(NSInteger, TLVideoZoomable) {
     TLVideoZoomableAsk,
     /// Control of the camera is always allowed (no need to request).
     TLVideoZoomableAllow
+};
+
+typedef NS_OPTIONS(NSInteger, TLLinkValidity) {
+    /// The conference link is always valid.
+    TLLinkValidityPermanent,
+    /// The conference link is intended to be used only once.
+    TLLinkValiditySingleUse,
+    /// The conference link is periodic..
+    TLLinkValidityPeriodic
 };
 
 //
@@ -106,6 +118,11 @@ typedef NS_OPTIONS(NSInteger, TLVideoZoomable) {
 
 - (BOOL)hasDiscreet;
 
+/// Returns true if the webapp must notify when the first member joins the conference.
+- (BOOL)hasNotifyJoin;
+
+- (TLLinkValidity)linkValidity;
+
 - (TLVideoZoomable)zoomable;
 
 /// Set or clear the admin capability.
@@ -139,6 +156,10 @@ typedef NS_OPTIONS(NSInteger, TLVideoZoomable) {
 
 /// Set the new twincode class.
 - (void)setKindWithValue:(TLTwincodeKind)value;
+
+- (void)setCapNotifyJoinWithValue:(BOOL)value;
+
+- (void)setLinkValidityWithValue:(TLLinkValidity)value;
 
 - (void)setZoomableWithValue:(TLVideoZoomable)value;
 

@@ -17,6 +17,6 @@
 
 @interface TLChangeCallReceiverTwincodeExecutor : TLAbstractTimeoutTwinmeExecutor
 
-- (nonnull instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId callReceiver:(nonnull TLCallReceiver *)callReceiver;
+- (nonnull instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext callReceiver:(nonnull TLCallReceiver *)callReceiver withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLCallReceiver * _Nullable profile))block;
 
 @end

@@ -479,7 +479,7 @@ static const int DELETE_SPACE_DONE = 1 << 23;
     DDLogVerbose(@"%@ onErrorWithOperationId: %d errorCode: %d errorParameter: %@", LOG_TAG, operationId, errorCode, errorParameter);
 
     // The delete operation succeeds if we get an item not found error.
-    if (errorCode == TLBaseServiceErrorCodeItemNotFound && errorParameter) {
+    if ((errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) && errorParameter) {
         NSUUID *uuid = [[NSUUID alloc] initWithUUIDString:errorParameter];
         
         switch (operationId) {

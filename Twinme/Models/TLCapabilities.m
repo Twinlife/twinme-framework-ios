@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2021-2025 twinlife SA.
+ *  Copyright (c) 2021-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -16,7 +16,7 @@
 #import "TLCapabilities.h"
 
 // Name of non-toggleable capabilities.
-#define CAP_NAME_CLASS @"class"
+#define CAP_NAME_CLASS    @"class"
 #define CAP_NAME_SCHEDULE @"schedule"
 #define CAP_NAME_TRUSTED  @"trusted"
 
@@ -39,7 +39,10 @@ typedef NS_OPTIONS(NSInteger, ToggleableCapValue) {
     AUTO_ANSWER_CALL    = 1 << 13,  //For compatibility with Android app only, not technically doable under iOS
     DISCREET            = 1 << 14,
     ZOOMABLE            = 1 << 15,
-    NOT_ZOOMABLE        = 1 << 16
+    NOT_ZOOMABLE        = 1 << 16,
+    NOTIFY_JOIN         = 1 << 17,
+    AUTO_DELETE         = 1 << 18,
+    PERIODIC            = 1 << 19
 };
 
 // The default capabilities.
@@ -238,6 +241,20 @@ static const int CAP_NO_CALL = ~(AUDIO | VIDEO | ACCEPT_AUDIO | ACCEPT_AUDIO);
     return [self hasCapWithCap:DISCREET];
 }
 
+- (BOOL)hasNotifyJoin {
+    return [self hasCapWithCap:NOTIFY_JOIN];
+}
+
+- (TLLinkValidity)linkValidity {
+    if ([self hasCapWithCap:AUTO_DELETE]) {
+        return TLLinkValiditySingleUse;
+    }
+    if ([self hasCapWithCap:PERIODIC]) {
+        return TLLinkValidityPeriodic;
+    }
+    return TLLinkValidityPermanent;
+}
+
 - (TLVideoZoomable)zoomable {
     if ([self hasCapWithCap:NOT_ZOOMABLE]) {
         return TLVideoZoomableNever;
@@ -286,6 +303,32 @@ static const int CAP_NO_CALL = ~(AUDIO | VIDEO | ACCEPT_AUDIO | ACCEPT_AUDIO);
 
 - (void)setCapDiscreetWithValue:(BOOL)value {
     [self setCapWithCap:DISCREET value:value];
+}
+
+- (void)setCapNotifyJoinWithValue:(BOOL)value {
+    [self setCapWithCap:NOTIFY_JOIN value:value];
+}
+
+- (void)setLinkValidityWithValue:(TLLinkValidity)value {
+
+    [self parse];
+    switch (value) {
+        case TLLinkValidityPeriodic:
+            [self changeCapabilityWithCapability:PERIODIC remove:NO];
+            [self changeCapabilityWithCapability:AUTO_DELETE remove:YES];
+            break;
+
+        case TLLinkValiditySingleUse:
+            [self changeCapabilityWithCapability:PERIODIC remove:YES];
+            [self changeCapabilityWithCapability:AUTO_DELETE remove:NO];
+            break;
+
+        case TLLinkValidityPermanent:
+            [self changeCapabilityWithCapability:PERIODIC remove:YES];
+            [self changeCapabilityWithCapability:AUTO_DELETE remove:YES];
+            break;
+    }
+    [self update];
 }
 
 - (void)setKindWithValue:(TLTwincodeKind)value {
@@ -509,7 +552,10 @@ static const int CAP_NO_CALL = ~(AUDIO | VIDEO | ACCEPT_AUDIO | ACCEPT_AUDIO);
             [[ToggleableCap alloc] initWithValue:AUTO_ANSWER_CALL label:@"auto-answer-call" enabledByDefault:NO],
             [[ToggleableCap alloc] initWithValue:DISCREET label:@"discreet" enabledByDefault:NO],
             [[ToggleableCap alloc] initWithValue:ZOOMABLE label:@"zoomable" enabledByDefault:NO],
-            [[ToggleableCap alloc] initWithValue:NOT_ZOOMABLE label:@"not-zoomable" enabledByDefault:NO]
+            [[ToggleableCap alloc] initWithValue:NOT_ZOOMABLE label:@"not-zoomable" enabledByDefault:NO],
+            [[ToggleableCap alloc] initWithValue:NOTIFY_JOIN label:@"notify-join" enabledByDefault:NO],
+            [[ToggleableCap alloc] initWithValue:AUTO_DELETE label:@"auto-delete" enabledByDefault:NO],
+            [[ToggleableCap alloc] initWithValue:PERIODIC label:@"periodic" enabledByDefault:NO]
         ];
     });
     return CAPS;
@@ -528,7 +574,8 @@ static const int CAP_NO_CALL = ~(AUDIO | VIDEO | ACCEPT_AUDIO | ACCEPT_AUDIO);
             [[Kind alloc] initWithKind:TLTwincodeKindInvitation value:@"invitation" override:CAP_NO_CALL & ~DATA],
             [[Kind alloc] initWithKind:TLTwincodeKindCallReceiver value:@"call-receiver" override:0],
             [[Kind alloc] initWithKind:TLTwincodeKindContact value:@"contact" override:0],
-            [[Kind alloc] initWithKind:TLTwincodeKindTwinroom value:@"twinroom" override:0]
+            [[Kind alloc] initWithKind:TLTwincodeKindTwinroom value:@"twinroom" override:0],
+            [[Kind alloc] initWithKind:TLTwincodeKindConference value:@"conference" override:0]
         ];
     });
     return CAPS;

@@ -1,10 +1,11 @@
 /*
- *  Copyright (c) 2018-2025 twinlife SA.
+ *  Copyright (c) 2018-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
  *   Christian Jacquemot (Christian.Jacquemot@twinlife-systems.com)
  *   Stephane Carrez (Stephane.Carrez@twin.life)
+ *   Romain Kolb (romain.kolb@skyrock.com)
  */
 
 //
@@ -47,12 +48,14 @@
 #import <Twinlife/TLRepositoryService.h>
 #import <Twinlife/TLTwincodeOutboundService.h>
 #import <Twinlife/TLAttributeNameValue.h>
+#import <Twinlife/TLTwinlifeContext.h>
 
 #import "TLGroup.h"
 #import "TLGroupMember.h"
 #import "TLTwinmeAttributes.h"
 #import "TLSpace.h"
 #import "TLCapabilities.h"
+#import "TLSettings+Private.h"
 
 #define TL_GROUP_SCHEMA_ID [[NSUUID alloc] initWithUUIDString:@"a70f964c-7147-4825-afe2-d14da222f181"]
 #define TL_GROUP_SCHEMA_VERSION 1
@@ -136,6 +139,8 @@ static TLGroupFactory *factory;
                 } else if ([name isEqualToString:@"leaving"] && [attribute isKindOfClass:[TLAttributeNameBooleanValue class]]) {
                     NSNumber *value = (NSNumber *) [(TLAttributeNameBooleanValue *)attribute value];
                     self.isLeaving = [value boolValue];
+                } else if ([name isEqualToString:@"properties"] && [attribute isKindOfClass:[TLAttributeNameListValue class]]) {
+                    [self updateWithAttributes:(NSArray<TLAttributeNameValue *> *) attribute.value];
                 }
             }
         }
@@ -152,6 +157,7 @@ static TLGroupFactory *factory;
     TLSpace *space;
     NSUUID *twincodeFactoryId, *groupTwincodeFactoryId;
     BOOL isLeaving;
+    TLAttributeNameListValue *settings;
     @synchronized (self) {
         name = self.name;
         description = self.objectDescription;
@@ -162,6 +168,7 @@ static TLGroupFactory *factory;
         groupTwincodeFactoryId = self.groupTwincodeFactoryId;
         twincodeFactoryId = self.twincodeFactoryId;
         isLeaving = self.isLeaving;
+        settings = [self exportProperties];
     }
     NSMutableArray *attributes = [NSMutableArray array];
     if (exportAll) {
@@ -175,6 +182,9 @@ static TLGroupFactory *factory;
     }
     if (isLeaving) {
         [attributes addObject:[[TLAttributeNameBooleanValue alloc] initWithName:@"leaving" boolValue:true]];
+    }
+    if (settings) {
+        [attributes addObject:settings];
     }
     return attributes;
 }
@@ -411,6 +421,16 @@ static TLGroupFactory *factory;
     [importService importWithObject:group twincodeFactoryId:twincodeFactoryId twincodeInboundId:key twincodeOutboundId:twincodeOutboundId peerTwincodeOutboundId:groupTwincodeOutboundId ownerId:spaceId];
     return group;
 }
+
+- (void)syncObjectWithTwinlifeContext:(nonnull TLTwinlifeContext *)twinlifeContext object:(nonnull id<TLRepositoryObject>)object withBlock:(nonnull void (^)(TLBaseServiceErrorCode status, _Nullable id<TLRepositoryObject>))block{
+    //NOOP, not included in backup
+}
+
+- (void)deleteObjectWithTwinlifeContext:(nonnull TLTwinlifeContext *)twinlifeContext object:(nonnull id<TLRepositoryObject>)object withBlock:(nonnull void (^)(TLBaseServiceErrorCode status, _Nullable id<TLRepositoryObject>))block{
+    //NOOP, not included in backup
+}
+
+
 
 @end
 

@@ -200,7 +200,7 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 3;
     DDLogVerbose(@"%@ onErrorWithOperationId: %d errorCode: %d errorParameter: %@", LOG_TAG, operationId, errorCode, errorParameter);
 
     if (operationId == INVOKE_TWINCODE_OUTBOUND) {
-        if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeNoPrivateKey || errorCode == TLBaseServiceErrorCodeInvalidPublicKey || errorCode == TLBaseServiceErrorCodeInvalidPrivateKey) {
+        if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired || errorCode == TLBaseServiceErrorCodeNoPrivateKey || errorCode == TLBaseServiceErrorCodeInvalidPublicKey || errorCode == TLBaseServiceErrorCodeInvalidPrivateKey) {
             self.state |= INVOKE_TWINCODE_OUTBOUND_DONE;
             self.unbindContact = YES;
             [self onOperation];

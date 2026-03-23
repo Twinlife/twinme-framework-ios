@@ -209,4 +209,13 @@ static TLAccountMigrationFactory *factory;
     return accountMigration;
 }
 
+- (void)syncObjectWithTwinlifeContext:(nonnull TLTwinlifeContext *)twinlifeContext object:(nonnull id<TLRepositoryObject>)object withBlock:(nonnull void (^)(TLBaseServiceErrorCode, id<TLRepositoryObject> _Nullable))block {
+    //NOOP, not included in backup
+}
+
+- (void)deleteObjectWithTwinlifeContext:(nonnull TLTwinlifeContext *)twinlifeContext object:(nonnull id<TLRepositoryObject>)object withBlock:(nonnull void (^)(TLBaseServiceErrorCode, id<TLRepositoryObject> _Nullable))block { 
+    //NOOP, not included in backup
+}
+
+
 @end

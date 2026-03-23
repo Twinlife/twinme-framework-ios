@@ -55,6 +55,8 @@ static const int DELETE_TWINCODE_DONE = 1 << 9;
 
 @property (nonatomic, nullable) TLExportedImageId *avatarId;
 
+@property (nonatomic, readonly, nonnull) void (^onChangeCallReceiverTwincode)(TLBaseServiceErrorCode, TLCallReceiver * _Nullable __strong);
+
 - (void)onTwinlifeOnline;
 
 - (void)onOperation;
@@ -78,10 +80,10 @@ static const int DELETE_TWINCODE_DONE = 1 << 9;
 
 @implementation TLChangeCallReceiverTwincodeExecutor
 
-- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId callReceiver:(nonnull TLCallReceiver *)callReceiver {
-    DDLogVerbose(@"%@ initWithTwinmeContext: %@ requestId: %lld callReceiver: %@", LOG_TAG, twinmeContext, requestId, callReceiver);
+- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext callReceiver:(nonnull TLCallReceiver *)callReceiver withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLCallReceiver * _Nullable profile))block {
+    DDLogVerbose(@"%@ initWithTwinmeContext: %@ callReceiver: %@", LOG_TAG, twinmeContext, callReceiver);
     
-    self = [super initWithTwinmeContext:twinmeContext requestId:requestId timeout:DEFAULT_TIMEOUT];
+    self = [super initWithTwinmeContext:twinmeContext requestId:TLBaseService.DEFAULT_REQUEST_ID timeout:DEFAULT_TIMEOUT];
     
     if (self) {
         _callReceiver = callReceiver;
@@ -96,6 +98,7 @@ static const int DELETE_TWINCODE_DONE = 1 << 9;
         _oldTwincodeInbound = callReceiver.twincodeInbound;
         _identityTwincodeOutbound = callReceiver.twincodeOutbound;
         _oldAvatarId = nil;
+        _onChangeCallReceiverTwincode = block;
     }
     return self;
 }
@@ -197,7 +200,7 @@ static const int DELETE_TWINCODE_DONE = 1 << 9;
     // Last Step
     //
 
-    [self.twinmeContext onChangeCallReceiverTwincodeWithRequestId:self.requestId callReceiver:self.callReceiver];
+    self.onChangeCallReceiverTwincode(TLBaseServiceErrorCodeSuccess, self.callReceiver);
     
     [self stop];
 }
@@ -245,7 +248,7 @@ static const int DELETE_TWINCODE_DONE = 1 << 9;
     DDLogVerbose(@"%@ onErrorWithOperationId: %d errorCode: %d errorParameter: %@", LOG_TAG, operationId, errorCode, errorParameter);
 
     // The delete operation succeeds if we get an item not found error.
-    if (errorCode == TLBaseServiceErrorCodeItemNotFound) {
+    if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) {
         switch (operationId) {
             case DELETE_TWINCODE:
                 self.state |= DELETE_TWINCODE_DONE;
@@ -257,7 +260,7 @@ static const int DELETE_TWINCODE_DONE = 1 << 9;
         }
     }
 
-    [super onErrorWithOperationId:operationId errorCode:errorCode errorParameter:errorParameter];
+    self.onChangeCallReceiverTwincode(errorCode, nil);
 }
 
 @end

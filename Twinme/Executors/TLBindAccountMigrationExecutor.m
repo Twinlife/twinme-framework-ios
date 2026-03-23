@@ -331,14 +331,14 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 7;
     }
     
     if (operationId == INVOKE_TWINCODE_OUTBOUND) {
-        if (errorCode == TLBaseServiceErrorCodeItemNotFound) {
+        if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) {
             self.state |= INVOKE_TWINCODE_OUTBOUND_DONE;
             return;
         }
     }
     
     if (operationId == GET_PEER_TWINCODE_OUTBOUND) {
-        if (errorCode == TLBaseServiceErrorCodeItemNotFound) {
+        if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) {
             [self stop];
             return;
         }

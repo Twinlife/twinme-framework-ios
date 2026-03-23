@@ -43,6 +43,7 @@
 #import <Twinlife/TLAttributeNameValue.h>
 #import <Twinlife/TLConversationService.h>
 #import <Twinlife/TLTwincodeFactoryService.h>
+#import <Twinlife/TLTwinlifeContext.h>
 
 #import "TLInvitation.h"
 #import "TLSpace.h"
@@ -339,6 +340,14 @@ static TLInvitationFactory *factory;
     TLInvitation *invitation = [[TLInvitation alloc] initWithIdentifier:identifier uuid:uuid creationDate:creationDate name:objectName description:objectDescription attributes:attributes modificationDate:creationDate];
     [importService importWithObject:invitation twincodeFactoryId:twincodeFactoryId twincodeInboundId:twincodeInboundId twincodeOutboundId:twincodeOutboundId peerTwincodeOutboundId:nil ownerId:spaceId];
     return invitation;
+}
+
+- (void)syncObjectWithTwinlifeContext:(nonnull TLTwinlifeContext *)twinlifeContext object:(nonnull id<TLRepositoryObject>)object withBlock:(nonnull void (^)(TLBaseServiceErrorCode status, _Nullable id<TLRepositoryObject>))block{
+    //NOOP, not included in backup
+}
+
+- (void)deleteObjectWithTwinlifeContext:(nonnull TLTwinlifeContext *)twinlifeContext object:(nonnull id<TLRepositoryObject>)object withBlock:(nonnull void (^)(TLBaseServiceErrorCode status, _Nullable id<TLRepositoryObject>))block{
+    //NOOP, not included in backup
 }
 
 @end

@@ -372,7 +372,7 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 9;
     
     
     if (operationId == INVOKE_TWINCODE_OUTBOUND || operationId == CREATE_OBJECT) {
-        if (errorCode == TLBaseServiceErrorCodeItemNotFound) {
+        if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) {
 
             // The peer twincode is invalid, delete the contact without waiting (do not timeout on this delete).
             TLDeleteContactExecutor *deleteContactExecutor = [[TLDeleteContactExecutor alloc] initWithTwinmeContext:self.twinmeContext requestId:[self.twinmeContext newRequestId] contact:self.contact invocationId:nil timeout:0];

@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2023-2025 twinlife SA.
+ *  Copyright (c) 2023-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -12,8 +12,10 @@
 #import <Twinlife/TLTwincodeOutboundService.h>
 #import <Twinlife/TLAttributeNameValue.h>
 
+#import "TLTwinmeContext.h"
 #import "TLCallReceiver.h"
 #import "TLSpace.h"
+#import "TLSettings+Private.h"
 
 #import "TLTwinmeAttributes.h"
 
@@ -96,6 +98,20 @@ static TLCallReceiverFactory *factory;
         self.name = name ? name : @"";
         self.objectDescription = description ? description : @"";
         self.modificationDate = modificationDate;
+        if (attributes) {
+            for (TLAttributeNameValue *attribute in attributes) {
+                NSString *name = attribute.name;
+                if ([name isEqualToString:@"properties"] && [attribute isKindOfClass:[TLAttributeNameListValue class]]) {
+                    [self updateWithAttributes:(NSArray<TLAttributeNameValue *> *) attribute.value];
+                } else if ([name isEqualToString:@"organizerName"] && [attribute.value isKindOfClass:[NSString class]]) {
+                    self.organizerName = (NSString *) attribute.value;
+                } else if ([name isEqualToString:@"organizerDescription"] && [attribute.value isKindOfClass:[NSString class]]) {
+                    self.organizerDescription = (NSString *) attribute.value;
+                } else if ([name isEqualToString:@"organizerAvatarId"] && [attribute.value isKindOfClass:[NSNumber class]]) {
+                    self.organizerAvatarId = [[TLImageId alloc] initWithLocalId:((NSNumber *) attribute.value).longLongValue];
+                }
+            }
+        }
     }
 }
 
@@ -107,6 +123,10 @@ static TLCallReceiverFactory *factory;
     TLTwincodeOutbound *twincodeOutbound;
     TLSpace *space;
     NSUUID *twincodeFactoryId;
+    TLAttributeNameListValue *settings;
+    NSString *organizerName;
+    NSString *organizerDescription;
+    TLImageId *organizerAvatarId;
     @synchronized (self) {
         name = self.name;
         description = self.objectDescription;
@@ -114,10 +134,26 @@ static TLCallReceiverFactory *factory;
         twincodeInbound = self.twincodeInbound;
         twincodeOutbound = self.twincodeOutbound;
         twincodeFactoryId = self.twincodeFactoryId;
+        settings = [self exportProperties];
+        organizerName = self.organizerName;
+        organizerDescription = self.organizerDescription;
+        organizerAvatarId = self.organizerAvatarId;
     }
     NSMutableArray *attributes = [NSMutableArray array];
     if (exportAll) {
         [self exportAttributes:attributes name:name description:description twincodeInbound:twincodeInbound twincodeOutbound:twincodeOutbound twincodeFactoryId:twincodeFactoryId space:space];
+    }
+    if (organizerName) {
+        [attributes addObject:[[TLAttributeNameStringValue alloc] initWithName:@"organizerName" stringValue:name]];
+    }
+    if (organizerDescription) {
+        [attributes addObject:[[TLAttributeNameStringValue alloc] initWithName:@"organizerDescription" stringValue:name]];
+    }
+    if (organizerAvatarId) {
+        [attributes addObject:[[TLAttributeNameLongValue alloc] initWithName:@"organizerAvatarId" longValue:organizerAvatarId.localId]];
+    }
+    if (settings) {
+        [attributes addObject:settings];
     }
     return attributes;
 }
@@ -193,15 +229,25 @@ static TLCallReceiverFactory *factory;
 
 
 - (nullable TLImageId *)identityAvatarId {
-    return [self.twincodeOutbound avatarId];
+    return self.organizerAvatarId;
 }
 
-- (nullable NSString *)identityName {
+- (nonnull NSString *)name {
     return [self.twincodeOutbound name];
 }
 
-- (nullable NSString *)identityDescription {
+- (nonnull NSString *)objectDescription {
     return [self.twincodeOutbound twincodeDescription];
+}
+
+- (nullable NSString *)identityName {
+    
+    return self.organizerName;
+}
+
+- (nullable NSString *)identityDescription {
+    
+    return self.organizerDescription;
 }
 
 /// true if this Call Receiver accepts group calls (i.e. multiple participants using the same CallReceiver).
@@ -237,6 +283,20 @@ static TLCallReceiverFactory *factory;
 
 - (BOOL)isTransfer {
     return [self.capabilities hasTransfer];
+}
+
+- (BOOL)isConference {
+    
+    @synchronized (self) {
+        return (self.capabilities != nil && [self.capabilities kind] == TLTwincodeKindConference);
+    }
+}
+
+- (BOOL)hasNotifyJoin {
+
+    @synchronized (self) {
+        return (self.capabilities != nil && [self.capabilities hasNotifyJoin]);
+    }
 }
 
 @end
@@ -290,6 +350,68 @@ static TLCallReceiverFactory *factory;
     TLCallReceiver *callReceiver = [[TLCallReceiver alloc] initWithIdentifier:identifier uuid:uuid creationDate:creationDate name:objectName description:objectDescription attributes:attributes modificationDate:creationDate];
     [importService importWithObject:callReceiver twincodeFactoryId:twincodeFactoryId twincodeInboundId:twincodeInboundId twincodeOutboundId:twincodeOutboundId peerTwincodeOutboundId:nil ownerId:spaceId];
     return callReceiver;
+}
+
+- (void)syncObjectWithTwinlifeContext:(nonnull TLTwinlifeContext *)twinlifeContext object:(nonnull id<TLRepositoryObject>)object withBlock:(nonnull void (^)(TLBaseServiceErrorCode status, _Nullable id<TLRepositoryObject>))block{
+    DDLogVerbose(@"%@ syncObjectWithTwinlifeContext:%@ object:%@", LOG_TAG, twinlifeContext, object);
+    
+    if (![object isKindOfClass:TLCallReceiver.class]) {
+        DDLogError(@"%@ object is not a call receiver: %@", LOG_TAG, object);
+        block(TLBaseServiceErrorCodeBadRequest, object);
+        return;
+    }
+    
+    TLCallReceiver *callReceiver = (TLCallReceiver *)object;
+    
+    if (![twinlifeContext isKindOfClass:TLTwinmeContext.class]) {
+        DDLogError(@"%@ twinlifeContext is not a TLTwinmeContext: %@", LOG_TAG, twinlifeContext);
+        block(TLBaseServiceErrorCodeLibraryError, object);
+        return;
+    }
+    
+    TLTwinmeContext *twinmeContext = (TLTwinmeContext *)twinlifeContext;
+    
+    if (!callReceiver.twincodeOutbound) {
+        DDLogVerbose(@"%@ Call Receiver has no twincodeOutbound, creating new one: %@", LOG_TAG, callReceiver);
+        [twinmeContext changeCallReceiverTwincodeWithCallReceiver:callReceiver withBlock:block];
+        return;
+    }
+    
+    [twinmeContext.getTwincodeOutboundService updateTwincodeWithTwincode:callReceiver.twincodeOutbound attributes:callReceiver.twincodeOutbound.getAttributes deleteAttributeNames:nil withBlock:^(TLBaseServiceErrorCode errorCode, TLTwincodeOutbound * _Nullable twincodeOutbound) {
+        if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) {
+            [twinmeContext changeCallReceiverTwincodeWithCallReceiver:callReceiver withBlock:block];
+            return;
+        } else if (errorCode != TLBaseServiceErrorCodeSuccess) {
+            DDLogError(@"%@ Error updating twincode for call receiver %@: %d", LOG_TAG, callReceiver, errorCode);
+        } else {
+            DDLogVerbose(@"%@ Successfully updated twincode for call receiver %@", LOG_TAG, callReceiver);
+        }
+        block(errorCode, object);
+    }];
+}
+
+- (void)deleteObjectWithTwinlifeContext:(nonnull TLTwinlifeContext *)twinlifeContext object:(nonnull id<TLRepositoryObject>)object withBlock:(nonnull void (^)(TLBaseServiceErrorCode status, _Nullable id<TLRepositoryObject>))block{
+    DDLogVerbose(@"%@ deleteObjectWithTwinlifeContext:%@ object:%@", LOG_TAG, twinlifeContext, object);
+    
+    if (![object isKindOfClass:TLCallReceiver.class]) {
+        DDLogError(@"%@ object is not a call receiver: %@", LOG_TAG, object);
+        block(TLBaseServiceErrorCodeBadRequest, object);
+        return;
+    }
+    
+    TLCallReceiver *callReceiver = (TLCallReceiver *)object;
+    
+    if (![twinlifeContext isKindOfClass:TLTwinmeContext.class]) {
+        DDLogError(@"%@ twinlifeContext is not a TLTwinmeContext: %@", LOG_TAG, twinlifeContext);
+        block(TLBaseServiceErrorCodeLibraryError, object);
+        return;
+    }
+    
+    TLTwinmeContext *twinmeContext = (TLTwinmeContext *)twinlifeContext;
+    
+    [twinmeContext deleteCallReceiverWithRequestId:-1L callReceiver:callReceiver];
+    
+    block(TLBaseServiceErrorCodeSuccess, object);
 }
 
 @end

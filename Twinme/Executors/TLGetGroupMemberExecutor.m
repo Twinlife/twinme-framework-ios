@@ -163,7 +163,7 @@ static const int GET_MEMBER_IMAGE_DONE = 1 << 3;
 - (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(NSString *)errorParameter {
     DDLogVerbose(@"%@ onErrorWithOperationId: %d errorCode: %d errorParameter: %@", LOG_TAG, operationId, errorCode, errorParameter);
 
-    if (operationId == GET_MEMBER_TWINCODE_OUTBOUND && errorCode == TLBaseServiceErrorCodeItemNotFound) {
+    if (operationId == GET_MEMBER_TWINCODE_OUTBOUND && (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired)) {
             
         self.state |= GET_MEMBER_TWINCODE_OUTBOUND_DONE;
 

@@ -257,7 +257,7 @@ static const int GET_TWINCODE_OUTBOUND_DONE = 1 << 3;
         self.restarted = YES;
         return;
 
-    } else if (errorCode == TLBaseServiceErrorCodeItemNotFound) {
+    } else if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) {
         // The receiver was found for this invocation but the twincode associated with the invocation
         // is now obsolete: this invocation has expired.
         self.consumer(TLBaseServiceErrorCodeExpired, nil);

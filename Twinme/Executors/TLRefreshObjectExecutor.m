@@ -293,7 +293,7 @@ static const int UPDATE_OBJECT_DONE = 1 << 5;
     DDLogVerbose(@"%@ onErrorWithOperationId: %d errorCode: %d errorParameter: %@", LOG_TAG, operationId, errorCode, errorParameter);
 
     // If the peer twincode does not exist anymore, proceed with an unbind: this contact is dead now.
-    if (errorCode == TLBaseServiceErrorCodeItemNotFound && operationId == REFRESH_PEER_TWINCODE_OUTBOUND) {
+    if ((errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) && operationId == REFRESH_PEER_TWINCODE_OUTBOUND) {
         self.state |= REFRESH_PEER_TWINCODE_OUTBOUND_DONE | UPDATE_OBJECT | UPDATE_OBJECT_DONE;
         if (self.contact) {
             [self.twinmeContext unbindContactWithRequestId:self.requestId invocationId:self.invocationId contact:self.contact];

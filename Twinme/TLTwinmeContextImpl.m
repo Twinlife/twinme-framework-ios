@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2014-2025 twinlife SA.
+ *  Copyright (c) 2014-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -50,12 +50,6 @@
 #import "TLInvitation.h"
 #import "TLInvocation.h"
 #import "TLInvitation.h"
-#import "TLPairProtocol.h"
-#import "TLPairInviteInvocation.h"
-#import "TLPairBindInvocation.h"
-#import "TLPairUnbindInvocation.h"
-#import "TLPairRefreshInvocation.h"
-#import "TLGroupRegisteredInvocation.h"
 #import "TLPushNotificationContent.h"
 #import "TLRoomCommand.h"
 #import "TLAccountMigration.h"
@@ -70,11 +64,9 @@
 #import "TLCreateContactPhase1Executor.h"
 #import "TLCreateContactPhase2Executor.h"
 #import "TLUpdateContactAndIdentityExecutor.h"
-#import "TLBindContactExecutor.h"
 #import "TLUnbindContactExecutor.h"
 #import "TLDeleteContactExecutor.h"
 #import "TLVerifyContactExecutor.h"
-#import "TLProcessInvocationExecutor.h"
 #import "TLGetGroupMemberExecutor.h"
 #import "TLGetGroupMemberReceiverExecutor.h"
 #import "TLCreateGroupExecutor.h"
@@ -104,11 +96,14 @@
 #import "TLCreateCallReceiverExecutor.h"
 #import "TLDeleteCallReceiverExecutor.h"
 #import "TLUpdateCallReceiverExecutor.h"
+#import "TLUpdateOrganizerExecutor.h"
 
 #import "TLCreateInvitationCodeExecutor.h"
 #import "TLGetInvitationCodeExecutor.h"
 
 #import "TLGetObjectAction.h"
+#import "TLRelationOrchestrator.h"
+#import "TLConferenceOrchestrator.h"
 
 #define TWINME_VERSION @TWINME_FRAMEWORK_VERSION
 
@@ -177,10 +172,7 @@ static const BOOL ENABLE_REPORT_LOCATION = NO;
 //
 
 @class TLTwinmeContextConversationServiceDelegate;
-@class TLTwinmeContextTwincodeInboundServiceDelegate;
-@class TLTwinmeContextTwincodeOutboundServiceDelegate;
 @class TLTwinmeContextPeerConnectionServiceDelegate;
-@class TLTwinmeContextRepositoryServiceDelegate;
 @class TLTwinmeContextNotificationServiceDelegate;
 
 @interface TLTwinmeContext ()<TLJob>
@@ -221,11 +213,9 @@ static const BOOL ENABLE_REPORT_LOCATION = NO;
 
 @property (nonatomic, readonly, nonnull) TLTwinmeContextConversationServiceDelegate *conversationServiceDelegate;
 @property (nonatomic, readonly, nonnull) TLTwinmeContextPeerConnectionServiceDelegate *peerConnectionServiceDelegate;
-@property (nonatomic, readonly, nonnull) TLTwinmeContextTwincodeOutboundServiceDelegate *twincodeOutboundServiceDelegate;
-@property (nonatomic, readonly, nonnull) TLTwinmeContextRepositoryServiceDelegate *repositoryServiceDelegate;
 @property (nonatomic, readonly, nonnull) TLTwinmeContextNotificationServiceDelegate *notificationServiceDelegate;
-
-- (void)onProcessInvocation:(nonnull TLInvocation *)invocation;
+@property (nonatomic, readonly, nonnull) TLRelationOrchestrator *relationOrchestrator;
+@property (nonatomic, readonly, nonnull) TLConferenceOrchestrator *conferenceOrchestrator;
 
 - (void)onPushDescriptorWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor;
 
@@ -236,10 +226,6 @@ static const BOOL ENABLE_REPORT_LOCATION = NO;
 - (void)onUpdateAnnotationWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor annotatingUser:(nonnull TLTwincodeOutbound *)annotatingUser;
 
 - (void)onIncomingPeerConnectionWithPeerConnectionId:(NSUUID *)peerConnectionId peerId:(NSString *)peerId offer:(nonnull TLOffer *)offer;
-
-- (TLBaseServiceErrorCode)onInvokeTwincodeWithInvocation:(nonnull TLTwincodeInvocation *)invocation;
-
-- (void)onRefreshTwincodeWithTwincode:(nonnull TLTwincodeOutbound *)twincodeOutbound updatedAttributes:(nonnull NSArray<TLAttributeNameValue *> *)updatedAttributes;
 
 - (void)onLeaveGroupWithGroup:(id <TLGroupConversation>)group memberId:(NSUUID *)memberId;
 
@@ -454,32 +440,6 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
 
 @end
 
-#pragma mark - TwincodeOutboundService delegate
-
-//
-// Interface: TLTwinmeContextTwincodeOutboundServiceDelegate
-//
-
-@interface TLTwinmeContextTwincodeOutboundServiceDelegate:NSObject <TLTwincodeOutboundServiceDelegate>
-
-@property (weak) TLTwinmeContext *twinmeContext;
-
-- (instancetype)initWithTwinmeContext:(TLTwinmeContext *)twinmeContext;
-
-@end
-
-//
-// Interface: TLTwinmeContextRepositoryServiceDelegate
-//
-
-@interface TLTwinmeContextRepositoryServiceDelegate : NSObject <TLRepositoryServiceDelegate>
-
-@property (weak) TLTwinmeContext *twinmeContext;
-
-- (instancetype)initWithTwinmeContext:(TLTwinmeContext *)twinmeContext;
-
-@end
-
 //
 // Interface: TLTwinmeContextNotificationServiceDelegate
 //
@@ -489,85 +449,6 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
 @property (weak) TLTwinmeContext *twinmeContext;
 
 - (instancetype)initWithTwinmeContext:(TLTwinmeContext *)twinmeContext;
-
-@end
-
-//
-// Implementation: TLTwinmeContextTwincodeOutboundServiceDelegate
-//
-
-#undef LOG_TAG
-#define LOG_TAG @"TLTwinmeContextTwincodeOutboundServiceDelegate"
-
-@implementation TLTwinmeContextTwincodeOutboundServiceDelegate
-
-- (instancetype)initWithTwinmeContext:(TLTwinmeContext *)twinmeContext {
-    DDLogVerbose(@"%@ initWithTwinmeContext: %@", LOG_TAG, twinmeContext);
-    
-    self = [super init];
-    
-    if (self) {
-        _twinmeContext = twinmeContext;
-    }
-    return self;
-}
-
-- (void)onRefreshTwincodeWithTwincode:(nonnull TLTwincodeOutbound *)twincodeOutbound updatedAttributes:(nonnull NSArray<TLAttributeNameValue *> *)updatedAttributes {
-    DDLogVerbose(@"%@ onRefreshTwincodeWithTwincode: %@ updatedAttributes: %@", LOG_TAG, twincodeOutbound, updatedAttributes);
-    
-    [self.twinmeContext onRefreshTwincodeWithTwincode:twincodeOutbound updatedAttributes:updatedAttributes];
-}
-
-@end
-
-//
-// Implementation: TLTwinmeContextRepositoryServiceDelegate
-//
-
-#undef LOG_TAG
-#define LOG_TAG @"TLTwinmeContextRepositoryServiceDelegate"
-
-@implementation TLTwinmeContextRepositoryServiceDelegate
-
-- (instancetype)initWithTwinmeContext:(TLTwinmeContext *)twinmeContext {
-    DDLogVerbose(@"%@ initWithTwinmeContext: %@", LOG_TAG, twinmeContext);
-    
-    self = [super init];
-    
-    if (self) {
-        _twinmeContext = twinmeContext;
-    }
-    return self;
-}
-
-- (void)onInvalidObjectWithObject:(nonnull id<TLRepositoryObject>)object {
-    DDLogVerbose(@"%@ onInvalidObjectWithObject: %@", LOG_TAG, object);
-    
-    if ([object isKindOfClass:[TLContact class]]) {
-        [self.twinmeContext deleteContactWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] contact:(TLContact *)object];
-
-    } else if ([object isKindOfClass:[TLGroup class]]) {
-        [self.twinmeContext deleteGroupWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] group:(TLGroup *)object];
-
-    } else if ([object isKindOfClass:[TLCallReceiver class]]) {
-        [self.twinmeContext deleteCallReceiverWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] callReceiver:(TLCallReceiver *)object];
-
-    } else if ([object isKindOfClass:[TLInvitation class]]) {
-        [self.twinmeContext deleteInvitationWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] invitation:(TLInvitation *)object];
-
-    } else if ([object isKindOfClass:[TLSpace class]]) {
-        [self.twinmeContext deleteSpaceWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] space:(TLSpace *)object];
-
-    } else if ([object isKindOfClass:[TLProfile class]]) {
-        [self.twinmeContext deleteProfileWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] profile:(TLProfile *)object];
-
-    } else {
-        TLRepositoryService *repositoryService = [self.twinmeContext getRepositoryService];
-        [repositoryService deleteObjectWithObject:object withBlock:^(TLBaseServiceErrorCode errorCode, NSUUID *objectId) {
-            
-        }];
-    }
-}
 
 @end
 
@@ -701,10 +582,10 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
 
         _conversationServiceDelegate = [[TLTwinmeContextConversationServiceDelegate alloc] initWithTwinmeContext:self];
         _peerConnectionServiceDelegate = [[TLTwinmeContextPeerConnectionServiceDelegate alloc] initWithTwinmeContext:self];
-        _twincodeOutboundServiceDelegate = [[TLTwinmeContextTwincodeOutboundServiceDelegate alloc] initWithTwinmeContext:self];
-        _repositoryServiceDelegate = [[TLTwinmeContextRepositoryServiceDelegate alloc] initWithTwinmeContext:self];
         _notificationServiceDelegate = [[TLTwinmeContextNotificationServiceDelegate alloc] initWithTwinmeContext:self];
-        
+        _relationOrchestrator = [[TLRelationOrchestrator alloc] initWithTwinmeContext:self];
+        _conferenceOrchestrator = [[TLConferenceOrchestrator alloc] initWithTwinmeContext:self];
+
         _pendingActions = [[TLQueue alloc] initWithComparator:^NSComparisonResult(id<NSObject> obj1, id<NSObject> obj2) {
             TLTwinmeAction *action1 = (TLTwinmeAction *)obj1;
             TLTwinmeAction *action2 = (TLTwinmeAction *)obj2;
@@ -974,26 +855,13 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     }
 }
 
-- (void)changeProfileTwincodeWithRequestId:(int64_t)requestId profile:(nonnull TLProfile *)profile {
-    DDLogVerbose(@"%@ changeProfileTwincodeWithRequestId: %lld profile: %@", LOG_TAG, requestId, profile);
+- (void)changeProfileTwincodeWithProfile:(nonnull TLProfile *)profile withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLProfile * _Nullable profile))block {
+    DDLogVerbose(@"%@ changeProfileTwincodeWithProfile: %@", LOG_TAG, profile);
     
-    TLChangeProfileTwincodeExecutor *changeProfileTwincodeExecutor = [[TLChangeProfileTwincodeExecutor alloc] initWithTwinmeContext:self requestId:requestId profile:profile];
+    TLChangeProfileTwincodeExecutor *changeProfileTwincodeExecutor = [[TLChangeProfileTwincodeExecutor alloc] initWithTwinmeContext:self profile:profile withBlock:block];
     dispatch_async([self.twinlife twinlifeQueue], ^{
         [changeProfileTwincodeExecutor start];
     });
-}
-
-- (void)onChangeProfileTwincodeWithRequestId:(int64_t)requestId profile:(TLProfile *)profile {
-    DDLogVerbose(@"%@ onChangeProfileTwincodeWithRequestId: %lld profile: %@", LOG_TAG, requestId, profile);
-    
-    for (id delegate in self.delegates) {
-        if ([delegate respondsToSelector:@selector(onChangeProfileTwincodeWithRequestId:profile:)]) {
-            id<TLTwinmeContextDelegate> lDelegate = delegate;
-            dispatch_async(self.twinlife.twinlifeQueue, ^{
-                [lDelegate onChangeProfileTwincodeWithRequestId:requestId profile:profile];
-            });
-        }
-    }
 }
 
 - (void)deleteProfileWithRequestId:(int64_t)requestId profile:(TLProfile *)profile {
@@ -1068,16 +936,6 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     DDLogVerbose(@"%@ bindAccountMigrationWithAccountMigration: %@ peerTwincodeOutbound: %@", LOG_TAG, accountMigration, peerTwincodeOutbound);
     
     TLBindAccountMigrationExecutor *executor = [[TLBindAccountMigrationExecutor alloc] initWithTwinmeContext:self accountMigration:accountMigration peerTwincodeOutbound:peerTwincodeOutbound consumer:block];
-    
-    dispatch_async(self.twinlife.twinlifeQueue, ^{
-        [executor start];
-    });
-}
-
-- (void)bindAccountMigrationWithRequestId:(int64_t)requestId invocationId:(nonnull NSUUID *)invocationId accountMigration:(nonnull TLAccountMigration *)accountMigration peerTwincodeOutboundId:(nonnull NSUUID *)peerTwincodeOutboundId {
-    DDLogVerbose(@"%@ bindAccountMigrationWithRequestId: %lld invocationId: %@ accountMigration: %@ peerTwincodeOutboundId: %@", LOG_TAG, requestId, invocationId.UUIDString, accountMigration, peerTwincodeOutboundId.UUIDString);
-    
-    TLBindAccountMigrationExecutor *executor = [[TLBindAccountMigrationExecutor alloc] initWithTwinmeContext:self requestId:requestId invocationId:invocationId accountMigration:accountMigration peerTwincodeOutboundId:peerTwincodeOutboundId];
     
     dispatch_async(self.twinlife.twinlifeQueue, ^{
         [executor start];
@@ -1225,24 +1083,6 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     });
 }
 
-- (void)createContactPhase2WithInvocation:(nonnull TLPairInviteInvocation *)invocation profile:(nonnull TLProfile *)profile {
-    DDLogVerbose(@"%@ createContactPhase2WithInvocation: %@ profile: %@", LOG_TAG, invocation, profile);
-    
-    TLCreateContactPhase2Executor *createContactPhase2Executor = [[TLCreateContactPhase2Executor alloc] initWithTwinmeContext:self invocation:invocation space:profile.space profile:profile];
-    dispatch_async([self.twinlife twinlifeQueue], ^{
-        [createContactPhase2Executor start];
-    });
-}
-
-- (void)createContactPhase2WithInvocation:(nonnull TLPairInviteInvocation *)invocation invitation:(nonnull TLInvitation *)invitation {
-    DDLogVerbose(@"%@ createContactPhase2WithInvocation: %@ invitation: %@", LOG_TAG, invocation, invitation);
-    
-    TLCreateContactPhase2Executor *createContactPhase2Executor = [[TLCreateContactPhase2Executor alloc] initWithTwinmeContext:self invocation:invocation invitation:invitation];
-    dispatch_async([self.twinlife twinlifeQueue], ^{
-        [createContactPhase2Executor start];
-    });
-}
-
 - (void)onCreateContactWithRequestId:(int64_t)requestId contact:(TLContact *)contact {
     DDLogVerbose(@"%@ onCreateContactWithRequestId: %lld contact: %@", LOG_TAG, requestId, contact);
     
@@ -1270,24 +1110,6 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     TLUpdateContactAndIdentityExecutor *updateContactAndIdentityExecutor = [[TLUpdateContactAndIdentityExecutor alloc] initWithTwinmeContext:self requestId:requestId contact:contact identityName:identityName identityAvatar:identityAvatar identityLargeAvatar:identityLargeAvatar description:description capabilities:capabilities];
     dispatch_async([self.twinlife twinlifeQueue], ^{
         [updateContactAndIdentityExecutor start];
-    });
-}
-
-- (void)bindContactWithInvocation:(nonnull TLPairBindInvocation *)invocation contact:(TLContact *)contact {
-    DDLogVerbose(@"%@ bindContactWithInvocation: %@ contact: %@", LOG_TAG, invocation, contact);
-    
-    TLBindContactExecutor *bindContactExecutor = [[TLBindContactExecutor alloc] initWithTwinmeContext:self invocation:invocation contact:contact];
-    dispatch_async([self.twinlife twinlifeQueue], ^{
-        [bindContactExecutor start];
-    });
-}
-
-- (void)refreshObjectWithInvocation:(nonnull TLPairRefreshInvocation *)invocation subject:(nonnull id<TLOriginator>)subject {
-    DDLogVerbose(@"%@ refreshObjectWithInvocation: %@ subject: %@", LOG_TAG, invocation, subject);
-    
-    TLRefreshObjectExecutor *refreshObjectExecutor = [[TLRefreshObjectExecutor alloc] initWithTwinmeContext:self invocation:invocation subject:subject];
-    dispatch_async([self.twinlife twinlifeQueue], ^{
-        [refreshObjectExecutor start];
     });
 }
 
@@ -1387,7 +1209,7 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
 // Call Receiver
 //
 
-- (void)createCallReceiverWithRequestId:(const int64_t)requestId name:(nonnull NSString *)name description:(nullable NSString *)description identityName:(nullable NSString *)identityName identityDescription:(nullable NSString *)identityDescription avatar:(nonnull UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar capabilities:(nullable TLCapabilities*)capabilities space:(nonnull TLSpace *)space {
+- (void)createCallReceiverWithRequestId:(const int64_t)requestId name:(nonnull NSString *)name description:(nullable NSString *)description avatar:(nonnull UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar capabilities:(nullable TLCapabilities*)capabilities space:(nonnull TLSpace *)space {
     DDLogVerbose(@"%@ createCallReceiverWithRequestId: %lld name: %@ avatar: %@ space: %@", LOG_TAG, requestId, name, avatar, space);
     
     if (!name || name.length == 0 || !space) {
@@ -1395,7 +1217,7 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
         return;
     }
     
-    TLCreateCallReceiverExecutor *createCallReceiverExecutor = [[TLCreateCallReceiverExecutor  alloc] initWithTwinmeContext:self requestId:requestId name:name description:description identityName:identityName identityDescription:identityDescription avatar:avatar largeAvatar:largeAvatar capabilities:capabilities space:space];
+    TLCreateCallReceiverExecutor *createCallReceiverExecutor = [[TLCreateCallReceiverExecutor  alloc] initWithTwinmeContext:self requestId:requestId name:name description:description avatar:avatar largeAvatar:largeAvatar capabilities:capabilities space:space];
     
     dispatch_async([self.twinlife twinlifeQueue], ^{
         [createCallReceiverExecutor start];
@@ -1459,10 +1281,10 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     }
 }
 
-- (void)updateCallReceiverWithRequestId:(int64_t)requestId callReceiver:(nonnull TLCallReceiver *)callReceiver name:(nonnull NSString *)name description:(nullable NSString *)description identityName:(nonnull NSString *)identityName identityDescription:(nullable NSString *)identityDescription avatar:(nullable UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar capabilities:(nullable TLCapabilities*)capabilities{
+- (void)updateCallReceiverWithRequestId:(int64_t)requestId callReceiver:(nonnull TLCallReceiver *)callReceiver name:(nonnull NSString *)name description:(nullable NSString *)description avatar:(nullable UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar capabilities:(nullable TLCapabilities*)capabilities{
     DDLogVerbose(@"%@ updateCallReceiverWithRequestId: %lld callReceiver: %@", LOG_TAG, requestId, callReceiver);
     
-    TLUpdateCallReceiverExecutor *executor = [[TLUpdateCallReceiverExecutor alloc] initWithTwinmeContext:self requestId:requestId callReceiver:callReceiver name:name description:description identityName:identityName identityDescription:identityDescription avatar:avatar largeAvatar:largeAvatar capabilities:capabilities];
+    TLUpdateCallReceiverExecutor *executor = [[TLUpdateCallReceiverExecutor alloc] initWithTwinmeContext:self requestId:requestId callReceiver:callReceiver name:name description:description avatar:avatar largeAvatar:largeAvatar capabilities:capabilities];
     
     dispatch_async([self.twinlife twinlifeQueue], ^{
         [executor start];
@@ -1482,27 +1304,24 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     }
 }
 
-- (void)changeCallReceiverTwincodeWithRequestId:(int64_t)requestId callReceiver:(nonnull TLCallReceiver *)callReceiver {
-    DDLogVerbose(@"%@ changeCallReceiverTwincodeWithRequestId: %lld callReceiver: %@", LOG_TAG, requestId, callReceiver);
+- (void)updateOrganizerWithRequestId:(int64_t)requestId callReceiver:(nonnull TLCallReceiver *)callReceiver identityName:(nonnull NSString *)identityName identityDescription:(nullable NSString *)identityDescription avatar:(nullable UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar {
+    DDLogVerbose(@"%@ updateOrganizerWithRequestId: %lld callReceiver: %@", LOG_TAG, requestId, callReceiver);
     
-    TLChangeCallReceiverTwincodeExecutor *executor = [[TLChangeCallReceiverTwincodeExecutor alloc] initWithTwinmeContext:self requestId:requestId callReceiver:callReceiver];
+    TLUpdateOrganizerExecutor *executor = [[TLUpdateOrganizerExecutor alloc] initWithTwinmeContext:self requestId:requestId callReceiver:callReceiver identityName:identityName identityDescription:identityDescription avatar:avatar largeAvatar:largeAvatar];
     
     dispatch_async([self.twinlife twinlifeQueue], ^{
         [executor start];
     });
 }
 
-- (void)onChangeCallReceiverTwincodeWithRequestId:(int64_t)requestId callReceiver:(nonnull TLCallReceiver *)callReceiver {
-    DDLogVerbose(@"%@ onChangeCallReceiverTwincodeWithRequestId: %lld callReceiver: %@", LOG_TAG, requestId, callReceiver);
+- (void)changeCallReceiverTwincodeWithCallReceiver:(nonnull TLCallReceiver *)callReceiver withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLCallReceiver * _Nullable callReceiver))block {
+    DDLogVerbose(@"%@ changeCallReceiverTwincodeWithCallReceiver: %@", LOG_TAG, callReceiver);
     
-    for (id delegate in self.delegates) {
-        if ([delegate respondsToSelector:@selector(onChangeCallReceiverTwincodeWithRequestId:callReceiver:)]) {
-            id<TLTwinmeContextDelegate> lDelegate = delegate;
-            dispatch_async(self.twinlife.twinlifeQueue, ^{
-                [lDelegate onChangeCallReceiverTwincodeWithRequestId:requestId callReceiver:callReceiver];
-            });
-        }
-    }
+    TLChangeCallReceiverTwincodeExecutor *executor = [[TLChangeCallReceiverTwincodeExecutor alloc] initWithTwinmeContext:self callReceiver:callReceiver withBlock:block];
+    
+    dispatch_async([self.twinlife twinlifeQueue], ^{
+        [executor start];
+    });
 }
 
 - (void)findCallReceiversWithFilter:(nonnull TLFilter*)filter withBlock:(nonnull void (^)(NSMutableArray<TLCallReceiver*> * _Nonnull list))block {
@@ -2572,10 +2391,10 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     });
 }
 
-- (void)listAnnotationsWithDescriptorId:(nonnull TLDescriptorId *)descriptorId withBlock:(nonnull void (^)(NSMutableDictionary<NSUUID *, TLDescriptorAnnotationPair*> * _Nonnull list))block {
+- (void)listAnnotationsWithDescriptorId:(nonnull TLDescriptorId *)descriptorId withBlock:(nonnull void (^)(NSDictionary<NSUUID *, NSArray<TLDescriptorAnnotationPair*> *> * _Nonnull list))block {
     
     dispatch_async([self.twinlife twinlifeQueue], ^{
-        NSMutableDictionary<NSUUID *, TLDescriptorAnnotationPair*> *annotations = [[self getConversationService] listAnnotationsWithDescriptorId:descriptorId];
+        NSDictionary<NSUUID *, NSArray<TLDescriptorAnnotationPair*> *> *annotations = [[self getConversationService] listAnnotationsWithDescriptorId:descriptorId];
         block(annotations);
     });
 }
@@ -3031,26 +2850,16 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     
     [[self getConversationService] addDelegate:self.conversationServiceDelegate];
     [[self getPeerConnectionService] addDelegate:self.peerConnectionServiceDelegate];
-    [[self getTwincodeOutboundService] addDelegate:self.twincodeOutboundServiceDelegate];
     [[self getNotificationService] addDelegate:self.notificationServiceDelegate];
-    
-    TLTwincodeInvocationListener invocationListener = ^TLBaseServiceErrorCode(TLTwincodeInvocation *invocation) {
-        return [self onInvokeTwincodeWithInvocation:invocation];
-    };
-    TLTwincodeInboundService *twincodeInboundService = [self getTwincodeInboundService];
-    [twincodeInboundService addListenerWithAction:[TLPairProtocol ACTION_PAIR_INVITE] listener:invocationListener];
-    [twincodeInboundService addListenerWithAction:[TLPairProtocol ACTION_PAIR_BIND] listener:invocationListener];
-    [twincodeInboundService addListenerWithAction:[TLPairProtocol ACTION_PAIR_UNBIND] listener:invocationListener];
-    [twincodeInboundService addListenerWithAction:[TLPairProtocol ACTION_PAIR_REFRESH] listener:invocationListener];
 
     [[self getConversationService] acceptPushTwincodeWithSchemaId:[TLInvitation SCHEMA_ID]];
     TLRepositoryService* repositoryService = [self getRepositoryService];
-    [repositoryService addDelegate:self.repositoryServiceDelegate];
-    //[repositoryService addLocalSchemaWithSchemaId:[TLSpaceSettings SCHEMA_ID]];
-    //[repositoryService addLocalSchemaWithSchemaId:[TLCallReceiver SCHEMA_ID]];
-    
+
     BOOL hasProfiles = [repositoryService hasObjectsWithSchemaId:[TLProfile SCHEMA_ID]];
     BOOL hasSpaces = [repositoryService hasObjectsWithSchemaId:[TLSpace SCHEMA_ID]];
+    
+    [self.relationOrchestrator onTwinlifeReady];
+    [self.conferenceOrchestrator onTwinlifeReady];
     
     // Update the status at the same time.
     @synchronized (self) {
@@ -3237,92 +3046,6 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     }
 }
 
-- (void)onProcessInvocation:(nonnull TLInvocation *)invocation {
-    DDLogVerbose(@"%@ onProcessInvocation: %@", LOG_TAG, invocation);
-
-    id<TLRepositoryObject> receiver = invocation.receiver;
-    if (invocation.background) {
-        if ([receiver class] == [TLProfile class]) {
-            if ([invocation class] == [TLPairInviteInvocation class]) {
-                [self createContactPhase2WithInvocation:(TLPairInviteInvocation *)invocation profile:(TLProfile *)receiver];
-            } else {
-                [self assertionWithAssertPoint:[TLTwinmeAssertPoint PROCESS_INVOCATION], [TLAssertValue initWithSubject:receiver], [TLAssertValue initWithInvocationId:invocation.uuid], nil];
-                
-                [self acknowledgeInvocationWithInvocationId:invocation.uuid errorCode:TLBaseServiceErrorCodeBadRequest];
-            }
-        } else if ([receiver class] == [TLInvitation class]) {
-            if ([invocation class] == [TLPairInviteInvocation class]) {
-                [self createContactPhase2WithInvocation:(TLPairInviteInvocation *)invocation invitation:(TLInvitation *)receiver];
-            } else {
-                [self assertionWithAssertPoint:[TLTwinmeAssertPoint PROCESS_INVOCATION], [TLAssertValue initWithSubject:receiver], [TLAssertValue initWithInvocationId:invocation.uuid], nil];
-
-                [self acknowledgeInvocationWithInvocationId:invocation.uuid errorCode:TLBaseServiceErrorCodeBadRequest];
-            }
-        } else if ([receiver class] == [TLContact class]) {
-            TLContact *contact = (TLContact *)receiver;
-            if ([invocation class] == [TLPairBindInvocation class]) {
-                [self bindContactWithInvocation:(TLPairBindInvocation *)invocation contact:contact];
-            } else if ([invocation class] == [TLPairUnbindInvocation class]) {
-                TLPairUnbindInvocation *pairUnbindInvocation = (TLPairUnbindInvocation *)invocation;
-                [self unbindContactWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] invocationId:pairUnbindInvocation.uuid contact:contact];
-            } else if ([invocation class] == [TLPairRefreshInvocation class]) {
-                [self refreshObjectWithInvocation:(TLPairRefreshInvocation *)invocation subject:contact];
-            } else {
-                [self assertionWithAssertPoint:[TLTwinmeAssertPoint PROCESS_INVOCATION], [TLAssertValue initWithSubject:receiver], [TLAssertValue initWithInvocationId:invocation.uuid], nil];
-                
-                [self acknowledgeInvocationWithInvocationId:invocation.uuid errorCode:TLBaseServiceErrorCodeBadRequest];
-            }
-        } else if ([receiver class] == [TLGroup class]) {
-            TLGroup *group = (TLGroup *)receiver;
-            if ([invocation class] == [TLGroupRegisteredInvocation class]) {
-                TLGroupRegisteredInvocation *groupRegisteredInvocation = (TLGroupRegisteredInvocation *)invocation;
-                TLGroupRegisteredExecutor *groupRegisteredExecutor = [[TLGroupRegisteredExecutor alloc] initWithTwinmeContext:self requestId:[TLBaseService DEFAULT_REQUEST_ID] groupRegisteredInvocation:groupRegisteredInvocation group:group];
-                dispatch_async([self.twinlife twinlifeQueue], ^{
-                    [groupRegisteredExecutor start];
-                });
-            } else if ([invocation class] == [TLPairRefreshInvocation class]) {
-                [self refreshObjectWithInvocation:(TLPairRefreshInvocation *)invocation subject:group];
-
-            } else {
-                [self assertionWithAssertPoint:[TLTwinmeAssertPoint PROCESS_INVOCATION], [TLAssertValue initWithSubject:receiver], [TLAssertValue initWithInvocationId:invocation.uuid], nil];
-                
-                [self acknowledgeInvocationWithInvocationId:invocation.uuid errorCode:TLBaseServiceErrorCodeBadRequest];
-            }
-        } else if ([receiver class] == [TLAccountMigration class]) {
-            TLAccountMigration *accountMigration = (TLAccountMigration *)receiver;
-            
-            if ([invocation class] == [TLPairInviteInvocation class]) {
-                TLPairInviteInvocation *pairBindInvocation = (TLPairInviteInvocation *)invocation;
-                [self bindAccountMigrationWithRequestId:TLBaseService.DEFAULT_REQUEST_ID invocationId:pairBindInvocation.uuid accountMigration:accountMigration peerTwincodeOutboundId:pairBindInvocation.twincodeOutbound.uuid];
-            } else if ([invocation class] == [TLPairUnbindInvocation class]) {
-                [self deleteAccountMigrationWithAccountMigration:accountMigration withBlock:^(TLBaseServiceErrorCode errorCode, NSUUID * _Nullable uuid) {
-                    [self acknowledgeInvocationWithInvocationId:invocation.uuid errorCode:TLBaseServiceErrorCodeSuccess];
-                }];
-            } else {
-                [self assertionWithAssertPoint:[TLTwinmeAssertPoint PROCESS_INVOCATION], [TLAssertValue initWithSubject:receiver], [TLAssertValue initWithInvocationId:invocation.uuid], nil];
-
-                [self acknowledgeInvocationWithInvocationId:invocation.uuid errorCode:TLBaseServiceErrorCodeBadRequest];
-            }
-        } else {
-            [self assertionWithAssertPoint:[TLTwinmeAssertPoint PROCESS_INVOCATION], [TLAssertValue initWithSubject:receiver], [TLAssertValue initWithInvocationId:invocation.uuid], nil];
-
-            [self acknowledgeInvocationWithInvocationId:invocation.uuid errorCode:TLBaseServiceErrorCodeBadRequest];
-        }
-    } else {
-        if ([receiver class] == [TLProfile class]) {
-            
-            [self onUpdateProfileWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] profile:(TLProfile *)receiver];
-        } else if ([receiver class] == [TLContact class]) {
-            
-            [self onUpdateContactWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] contact:(TLContact *)receiver];
-        } else {
-            [self assertionWithAssertPoint:[TLTwinmeAssertPoint PROCESS_INVOCATION], [TLAssertValue initWithSubject:receiver], [TLAssertValue initWithInvocationId:invocation.uuid], nil];
-            
-            [self acknowledgeInvocationWithInvocationId:invocation.uuid errorCode:TLBaseServiceErrorCodeBadRequest];
-        }
-    }
-}
-
 - (void)onIncomingPeerConnectionWithPeerConnectionId:(NSUUID *)peerConnectionId peerId:(NSString *)peerId offer:(nonnull TLOffer *)offer {
     DDLogVerbose(@"%@ onIncomingPeerConnectionWithPeerConnectionId: %@ peerId: %@ offer: %@", LOG_TAG, peerConnectionId, peerId, offer);
     
@@ -3453,66 +3176,6 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
         
     } else {
         [[self getPeerConnectionService] terminatePeerConnectionWithPeerConnectionId:peerConnectionId terminateReason:TLPeerConnectionServiceTerminateReasonGeneralError];
-    }
-}
-
-- (TLBaseServiceErrorCode)onInvokeTwincodeWithInvocation:(nonnull TLTwincodeInvocation *)invocation {
-    DDLogVerbose(@"%@ onInvokeTwincodeWithInvocation: %@", LOG_TAG, invocation);
-    
-    // Invocations can be disabled for the NotificationServiceExtension, ignore them if we get one.
-    // (it could happen if an invocation is made while the extension is connected to the server).
-    if (!self.enableInvocations) {
-        DDLogInfo(@"%@ ignore invocation: %@", LOG_TAG, invocation);
-        return TLBaseServiceErrorCodeQueued;
-    }
-
-    TLProcessInvocationExecutor *processInvocationExecutor = [[TLProcessInvocationExecutor alloc] initWithTwinmeContext:self invocation:invocation withBlock:^(TLBaseServiceErrorCode errorCode, TLInvocation *newInvocation) {
-        if (errorCode != TLBaseServiceErrorCodeSuccess || !newInvocation) {
-            [self acknowledgeInvocationWithInvocationId:invocation.invocationId errorCode:errorCode];
-        } else {
-            [self onProcessInvocation:newInvocation];
-        }
-    }];
-    dispatch_async([self.twinlife twinlifeQueue], ^{
-        [processInvocationExecutor start];
-    });
-    return TLBaseServiceErrorCodeQueued;
-}
-
-- (void)onRefreshTwincodeWithTwincode:(nonnull TLTwincodeOutbound *)twincodeOutbound updatedAttributes:(nonnull NSArray<TLAttributeNameValue *> *)updatedAttributes {
-    DDLogVerbose(@"%@ onRefreshTwincodeWithTwincode: %@ updatedAttributes: %@", LOG_TAG, twincodeOutbound, updatedAttributes);
-    
-    TLImageId *oldAvatarId;
-    TLImageId *newAvatarId;
-    
-    TLAttributeNameValue *attr = [TLAttributeNameValue getAttributeWithName:TL_TWINCODE_AVATAR_ID list:updatedAttributes];
-    if (attr) {
-        oldAvatarId = (TLImageId *)attr.value;
-    }
-    
-    TLFilter *filter = [[TLFilter alloc] init];
-    filter.twincodeOutbound = twincodeOutbound;
-    [self findContactsWithFilter:filter withBlock:^(NSMutableArray<TLContact *> *list) {
-        for (TLContact *contact in list) {
-            [self onUpdateContactWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] contact:contact];
-        }
-    }];
-    [self findGroupsWithFilter:filter withBlock:^(NSMutableArray<TLGroup *> *list) {
-        for (TLGroup *group in list) {
-            [self onUpdateGroupWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] group:group];
-        }
-    }];
-    
-    // Detect a change of the avatar to cleanup our database and get the new image.
-    if ((!oldAvatarId && newAvatarId) || (oldAvatarId && ![oldAvatarId isEqual:newAvatarId])) {
-        TLImageService *imageService = [self.twinlife getImageService];
-        if (oldAvatarId) {
-            [imageService evictImageWithImageId:oldAvatarId];
-        }
-        if (newAvatarId) {
-            [imageService getImageWithImageId:newAvatarId kind:TLImageServiceKindThumbnail withBlock:^(TLBaseServiceErrorCode status, UIImage *image) {
-            }];
-        }
     }
 }
 

@@ -471,14 +471,14 @@ static const int GET_PEER_IMAGE_DONE = 1 << 17;
     DDLogVerbose(@"%@ onErrorWithOperationId: %d errorCode: %d errorParameter: %@", LOG_TAG, operationId, errorCode, errorParameter);
 
     if (operationId == INVOKE_TWINCODE_OUTBOUND) {
-        if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeNoPrivateKey || errorCode == TLBaseServiceErrorCodeInvalidPublicKey || errorCode == TLBaseServiceErrorCodeInvalidPrivateKey) {
+        if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired || errorCode == TLBaseServiceErrorCodeNoPrivateKey || errorCode == TLBaseServiceErrorCodeInvalidPublicKey || errorCode == TLBaseServiceErrorCodeInvalidPrivateKey) {
             self.state |= INVOKE_TWINCODE_OUTBOUND_DONE;
             self.unbindContact = YES;
             [self onOperation];
             return;
         }
 
-    } else if (operationId == DELETE_INVITATION && errorCode == TLBaseServiceErrorCodeItemNotFound) {
+    } else if (operationId == DELETE_INVITATION && (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired)) {
         self.state |= DELETE_INVITATION_DONE;
         return;
     }

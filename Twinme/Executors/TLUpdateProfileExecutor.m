@@ -465,7 +465,7 @@ static const int DELETE_OLD_IMAGE_DONE = 1 << 13;
 - (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(nullable NSString *)errorParameter {
     DDLogVerbose(@"%@ onErrorWithOperationId: %d errorCode: %d", LOG_TAG, operationId, errorCode);
 
-    if (errorCode == TLBaseServiceErrorCodeItemNotFound) {
+    if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) {
         switch (operationId) {
             case UPDATE_CONTACT:
                 self.state |= UPDATE_CONTACT_DONE;

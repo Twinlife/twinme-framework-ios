@@ -10,13 +10,23 @@
 #import <Twinlife/TLConversationService.h>
 #import <Twinlife/TLPeerConnectionService.h>
 
+typedef NS_OPTIONS(NSInteger, TLConferenceEvent) {
+    /// A first participant is waiting for the conference to start.
+    TLConferenceEventJoin,
+    /// The conference has started (at least 2 participants joined).
+    TLConferenceEventStart,
+    /// The conference is finished (every participant left the conference).
+    TLConferenceEventStop
+};
+
 @class TLTwinmeContext;
 @class TLContact;
+@class TLCallReceiver;
 @class TLAttributeNameValue;
 @class TLAccountMigration;
 @protocol TLOriginator;
 
-@protocol TLNotificationCenter
+@protocol TLNotificationCenter <NSObject>
 
 - (void)onIncomingCallWithContact:(nonnull id<TLOriginator>)contact peerConnectionId:(nonnull NSUUID *)peerConnectionId offer:(nonnull TLOffer *)offer;
 
@@ -41,5 +51,9 @@
 - (void)updateApplicationBadgeNumber:(NSInteger)applicationBadgeNumber;
 
 - (void)cancelWithNotificationId:(nonnull NSUUID *)notificationId;
+
+@optional
+
+- (void)onConferenceEventWithConference:(nonnull TLCallReceiver *)conference event:(TLConferenceEvent)event date:(int64_t)date;
 
 @end

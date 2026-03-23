@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2015-2025 twinlife SA.
+ *  Copyright (c) 2015-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -8,6 +8,7 @@
  *   Leiqiang Zhong (Leiqiang.Zhong@twinlife-systems.com)
  *   Chedi Baccari (Chedi.Baccari@twinlife-systems.com)
  *   Stephane Carrez (Stephane.Carrez@twin.life)
+ *   Romain Kolb (romain.kolb@skyrock.com)
  */
 
 //
@@ -53,11 +54,14 @@
 #import <Twinlife/TLTwincodeOutboundService.h>
 #import <Twinlife/TLTwincodeInboundService.h>
 #import <Twinlife/TLAttributeNameValue.h>
+#import <Twinlife/TLConversationProtocol.h>
 
 #import "TLContact.h"
 #import "TLSpace.h"
+#import "TLSettings+Private.h"
 
 #import "TLTwinmeAttributes.h"
+#import "TLTwinmeContext.h"
 
 #define TL_CONTACT_SCHEMA_ID [[NSUUID alloc] initWithUUIDString:@"52872aa7-73a9-47f2-b4ad-83bcb412dc4c"]
 #define TL_CONTACT_SCHEMA_VERSION 1
@@ -153,6 +157,8 @@ static TLContactFactory *factory;
                     self.publicPeerTwincodeOutboundId = [[NSUUID alloc] initWithUUIDString:value];
                 } else if ([name isEqualToString:@"noPrivatePeer"] && [attribute isKindOfClass:[TLAttributeNameBooleanValue class]]) {
                     self.hasPrivatePeerTwincode = NO;
+                } else if ([name isEqualToString:@"properties"] && [attribute isKindOfClass:[TLAttributeNameListValue class]]) {
+                    [self updateWithAttributes:(NSArray<TLAttributeNameValue *> *) attribute.value];
                 }
             }
         }
@@ -170,6 +176,7 @@ static TLContactFactory *factory;
     TLSpace *space;
     NSUUID *twincodeFactoryId;
     BOOL hasPrivatePeer;
+    TLAttributeNameListValue *settings;
     @synchronized (self) {
         name = self.name;
         description = self.objectDescription;
@@ -180,6 +187,7 @@ static TLContactFactory *factory;
         peerTwincodeOutbound = self.peerTwincodeOutbound;
         twincodeFactoryId = self.twincodeFactoryId;
         hasPrivatePeer = self.hasPrivatePeerTwincode;
+        settings = [self exportProperties];
     }
     NSMutableArray *attributes = [NSMutableArray array];
     if (exportAll) {
@@ -194,6 +202,9 @@ static TLContactFactory *factory;
     }
     if (!hasPrivatePeer) {
         [attributes addObject:[[TLAttributeNameBooleanValue alloc] initWithName:@"noPrivatePeer" boolValue:true]];
+    }
+    if (settings) {
+        [attributes addObject:settings];
     }
     return attributes;
 }
@@ -537,6 +548,90 @@ static TLContactFactory *factory;
     [importService importWithObject:contact twincodeFactoryId:twincodeFactoryId twincodeInboundId:twincodeInboundId twincodeOutboundId:twincodeOutboundId peerTwincodeOutboundId:peerTwincodeOutboundId ownerId:spaceId];
     return contact;
 }
+
+- (void)syncObjectWithTwinlifeContext:(nonnull TLTwinlifeContext *)twinlifeContext object:(nonnull id<TLRepositoryObject>)object withBlock:(nonnull void (^)(TLBaseServiceErrorCode status, _Nullable id<TLRepositoryObject>))block{
+    DDLogVerbose(@"%@ syncObjectWithTwinlifeContext:%@ object:%@", LOG_TAG, twinlifeContext, object);
+    
+    if (![object isKindOfClass:TLContact.class]) {
+        DDLogError(@"%@ object is not a TLContact: %@", LOG_TAG, object);
+        block(TLBaseServiceErrorCodeBadRequest, object);
+        return;
+    }
+    
+    TLContact *contact = (TLContact *)object;
+
+    if (![twinlifeContext isKindOfClass:TLTwinmeContext.class]) {
+        DDLogError(@"%@ twinlifeContext is not a TLTwinmeContext: %@", LOG_TAG, twinlifeContext);
+        block(TLBaseServiceErrorCodeLibraryError, object);
+        return;
+    }
+    
+    TLTwinmeContext *twinmeContext = (TLTwinmeContext *)twinlifeContext;
+    
+    if (!contact.twincodeOutbound) {
+        DDLogError(@"%@ Contact has no twincode outbound: %@", LOG_TAG, contact);
+        block(TLBaseServiceErrorCodeBadRequest, object);
+        return;
+    }
+    
+    if (!contact.peerTwincodeOutbound) {
+        DDLogWarn(@"%@ Contact has no peer twincode outbound, either creation phase 2 wasn't performed before backup or the relation was revoked by the peer: %@", LOG_TAG, contact);
+        block(TLBaseServiceErrorCodeSuccess, object);
+        return;
+    }
+    
+    [twinmeContext.getTwincodeOutboundService updateTwincodeWithTwincode:contact.twincodeOutbound attributes:contact.twincodeOutbound.getAttributes deleteAttributeNames:nil withBlock:^(TLBaseServiceErrorCode errorCode, TLTwincodeOutbound * _Nullable twincodeOutbound) {
+        if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) {
+            DDLogError(@"%@ Contact's Twincode not found, deleting from local database :%@", LOG_TAG, contact);
+            [twinmeContext deleteContactWithRequestId:-1L contact:contact];
+            
+            block(TLBaseServiceErrorCodeItemNotFound, object);
+            return;
+        } else if (errorCode != TLBaseServiceErrorCodeSuccess) {
+            DDLogError(@"%@ Error updating twincode: %d for contact %@", LOG_TAG, errorCode, contact);
+            block(errorCode, object);
+            return;
+        }
+        
+        if (!contact.twincodeOutbound.isEncrypted) {
+            block(TLBaseServiceErrorCodeSuccess, object);
+            return;
+        }
+        [twinmeContext.getTwincodeOutboundService invokeTwincodeWithTwincode:contact.peerTwincodeOutbound options:TLInvokeTwincodeWakeup action:[TLConversationProtocol ACTION_CONVERSATION_NEED_SECRET] attributes:[NSArray array] withBlock:^(TLBaseServiceErrorCode invokeErrorCode, NSUUID * _Nullable invocationId) {
+            if (invokeErrorCode != TLBaseServiceErrorCodeSuccess) {
+                DDLogError(@"%@ Error invoking twincode: %d for contact %@", LOG_TAG, invokeErrorCode, contact);
+            } else {
+                DDLogVerbose(@"%@ Successfully invoked twincode for contact %@", LOG_TAG, contact);
+            }
+            block(errorCode, object);
+        }];
+    }];
+}
+
+- (void)deleteObjectWithTwinlifeContext:(nonnull TLTwinlifeContext *)twinlifeContext object:(nonnull id<TLRepositoryObject>)object withBlock:(nonnull void (^)(TLBaseServiceErrorCode status, _Nullable id<TLRepositoryObject>))block{
+    DDLogVerbose(@"%@ deleteObjectWithTwinlifeContext:%@ object:%@", LOG_TAG, twinlifeContext, object);
+    
+    if (![object isKindOfClass:TLContact.class]) {
+        DDLogError(@"%@ object is not a TLContact: %@", LOG_TAG, object);
+        block(TLBaseServiceErrorCodeBadRequest, object);
+        return;
+    }
+    
+    TLContact *contact = (TLContact *)object;
+
+    if (![twinlifeContext isKindOfClass:TLTwinmeContext.class]) {
+        DDLogError(@"%@ twinlifeContext is not a TLTwinmeContext: %@", LOG_TAG, twinlifeContext);
+        block(TLBaseServiceErrorCodeLibraryError, object);
+        return;
+    }
+    
+    TLTwinmeContext *twinmeContext = (TLTwinmeContext *)twinlifeContext;
+    
+    [twinmeContext deleteContactWithRequestId:-1L contact:contact];
+    
+    block(TLBaseServiceErrorCodeSuccess, object);
+}
+
 
 @end
 

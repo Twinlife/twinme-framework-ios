@@ -18,6 +18,6 @@
 
 @interface TLChangeProfileTwincodeExecutor : TLAbstractTimeoutTwinmeExecutor
 
-- (nonnull instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId profile:(nonnull TLProfile *)profile;
+- (nonnull instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext profile:(nonnull TLProfile *)profile withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLProfile * _Nullable profile))block;
 
 @end

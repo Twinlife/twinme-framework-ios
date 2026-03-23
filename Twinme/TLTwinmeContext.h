@@ -62,8 +62,6 @@
 
 - (void)onUpdateProfileWithRequestId:(int64_t)requestId profile:(nonnull TLProfile *)profile;
 
-- (void)onChangeProfileTwincodeWithRequestId:(int64_t)requestId profile:(nonnull TLProfile *)profile;
-
 - (void)onDeleteProfileWithRequestId:(int64_t)requestId profileId:(nonnull NSUUID *)profileId;
 
 - (void)onDeleteAccountWithRequestId:(int64_t)requestId;
@@ -119,7 +117,6 @@
 - (void)onDeleteCallReceiverWithRequestId:(int64_t)requestId callReceiverId:(nonnull NSUUID *)callReceiverId;
 
 - (void)onUpdateCallReceiverWithRequestId:(int64_t)requestId callReceiver:(nonnull TLCallReceiver *)callReceiver;
-- (void)onChangeCallReceiverTwincodeWithRequestId:(int64_t)requestId callReceiver:(nonnull TLCallReceiver *)callReceiver;
 
 - (void)onUpdateAccountMigrationWithRequestId:(int64_t)requestId accountMigration:(nonnull TLAccountMigration *)accountMigration;
 - (void)onDeleteAccountMigrationWithRequestId:(int64_t)requestId accountMigrationId:(nonnull NSUUID *)accountMigrationId;
@@ -203,7 +200,7 @@
 
 - (void)updateProfileWithRequestId:(int64_t)requestId profile:(nonnull TLProfile *)profile updateMode:(TLProfileUpdateMode)updateMode name:(nonnull NSString *)name avatar:(nullable UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar description:(nullable NSString *)description capabilities:(nullable TLCapabilities*)capabilities;
 
-- (void)changeProfileTwincodeWithRequestId:(int64_t)requestId profile:(nonnull TLProfile *)profile;
+- (void)changeProfileTwincodeWithProfile:(nonnull TLProfile *)profile withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLProfile * _Nullable profile))block;
 
 - (void)deleteProfileWithRequestId:(int64_t)requestId profile:(nonnull TLProfile *)profile;
 
@@ -384,7 +381,7 @@
 
 - (void)toggleAnnotationWithDescriptorId:(nonnull TLDescriptorId *)descriptorId type:(TLDescriptorAnnotationType)type value:(int)value;
 
-- (void)listAnnotationsWithDescriptorId:(nonnull TLDescriptorId *)descriptorId withBlock:(nonnull void (^)(NSMutableDictionary<NSUUID *, TLDescriptorAnnotationPair*> * _Nonnull list))block;
+- (void)listAnnotationsWithDescriptorId:(nonnull TLDescriptorId *)descriptorId withBlock:(nonnull void (^)(NSDictionary<NSUUID *, NSArray<TLDescriptorAnnotationPair*> *> * _Nonnull list))block;
 
 - (void)getDescriptorWithDescriptorId:(nonnull TLDescriptorId *)descriptorId withBlock:(nonnull void (^)(TLDescriptor * _Nonnull descriptor))block;
 
@@ -449,15 +446,17 @@
 // Call Receiver
 //
 
-- (void)createCallReceiverWithRequestId:(const int64_t)requestId name:(nonnull NSString *)name description:(nullable NSString *)description identityName:(nullable NSString *)identityName identityDescription:(nullable NSString *)identityDescription avatar:(nonnull UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar capabilities:(nullable TLCapabilities*)capabilities space:(nonnull TLSpace *)space;
+- (void)createCallReceiverWithRequestId:(const int64_t)requestId name:(nonnull NSString *)name description:(nullable NSString *)description avatar:(nonnull UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar capabilities:(nullable TLCapabilities*)capabilities space:(nonnull TLSpace *)space;
 
 - (void)getCallReceiverWithCallReceiverId:(nonnull NSUUID *)callReceiverId withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLCallReceiver * _Nullable callReceiver))block;
 
 - (void)deleteCallReceiverWithRequestId:(int64_t)requestId callReceiver:(nonnull TLCallReceiver *)callReceiver;
 
-- (void)updateCallReceiverWithRequestId:(int64_t)requestId callReceiver:(nonnull TLCallReceiver *)callReceiver name:(nonnull NSString *)name description:(nullable NSString *)description identityName:(nonnull NSString *)identityName identityDescription:(nullable NSString *)identityDescription avatar:(nullable UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar capabilities:(nullable TLCapabilities*)capabilities;
+- (void)updateCallReceiverWithRequestId:(int64_t)requestId callReceiver:(nonnull TLCallReceiver *)callReceiver name:(nonnull NSString *)name description:(nullable NSString *)description avatar:(nullable UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar capabilities:(nullable TLCapabilities*)capabilities;
 
-- (void)changeCallReceiverTwincodeWithRequestId:(int64_t)requestId callReceiver:(nonnull TLCallReceiver *)callReceiver;
+- (void)updateOrganizerWithRequestId:(int64_t)requestId callReceiver:(nonnull TLCallReceiver *)callReceiver identityName:(nonnull NSString *)identityName identityDescription:(nullable NSString *)identityDescription avatar:(nullable UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar;
+
+- (void)changeCallReceiverTwincodeWithCallReceiver:(nonnull TLCallReceiver *)callReceiver withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLCallReceiver * _Nullable callReceiver))block;
 
 - (void)findCallReceiversWithFilter:(nonnull TLFilter *)filter withBlock:(nonnull void (^)(NSMutableArray<TLCallReceiver*> * _Nonnull list))block;
 

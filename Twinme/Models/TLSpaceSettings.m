@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2019-2024 twinlife SA.
+ *  Copyright (c) 2019-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -17,10 +17,11 @@
 #import <Twinlife/TLRepositoryService.h>
 #import <Twinlife/TLTwincodeOutboundService.h>
 #import <Twinlife/TLAttributeNameValue.h>
+#import <Twinlife/TLTwinlifeContext.h>
 
-#define SPACE_SETTINGS_IMPLEMENTATION
 #import "TLTwinmeAttributes.h"
 #import "TLSpaceSettings.h"
+#import "TLSettings+Private.h"
 #import "TLTwinmeRepositoryObject.h"
 #import "UIImage+ToData.h"
 
@@ -337,6 +338,14 @@ static TLSpaceSettingsFactory *factory;
     // No need to call the importService since there is no relations.
     TLSpaceSettings *spaceSettings = [[TLSpaceSettings alloc] initWithIdentifier:identifier uuid:uuid creationDate:creationDate name:objectName description:objectDescription attributes:attributes modificationDate:creationDate];
     return spaceSettings;
+}
+
+- (void)syncObjectWithTwinlifeContext:(nonnull TLTwinlifeContext *)twinlifeContext object:(nonnull id<TLRepositoryObject>)object withBlock:(nonnull void (^)(TLBaseServiceErrorCode status, _Nullable id<TLRepositoryObject>))block{
+    //NOOP
+}
+
+- (void)deleteObjectWithTwinlifeContext:(nonnull TLTwinlifeContext *)twinlifeContext object:(nonnull id<TLRepositoryObject>)object withBlock:(nonnull void (^)(TLBaseServiceErrorCode status, _Nullable id<TLRepositoryObject>))block{
+    //NOOP
 }
 
 @end

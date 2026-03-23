@@ -59,6 +59,9 @@ static const int DELETE_TWINCODE_DONE = 1 << 11;
 @property (nonatomic, readonly, nullable) TLImageId *avatarId;
 @property (nonatomic, readonly, nonnull) TLTwincodeOutbound *identityTwincodeOutbound;
 
+@property (nonatomic, readonly, nonnull) void (^onChangeProfileTwincode)(TLBaseServiceErrorCode, TLProfile * _Nullable __strong);
+
+
 - (void)onTwinlifeOnline;
 
 - (void)onOperation;
@@ -84,10 +87,10 @@ static const int DELETE_TWINCODE_DONE = 1 << 11;
 
 @implementation TLChangeProfileTwincodeExecutor
 
-- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId profile:(nonnull TLProfile *)profile {
-    DDLogVerbose(@"%@ initWithTwinmeContext: %@ requestId: %lld profile: %@", LOG_TAG, twinmeContext, requestId, profile);
+- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext profile:(nonnull TLProfile *)profile withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLProfile * _Nullable profile))block {
+    DDLogVerbose(@"%@ initWithTwinmeContext: %@ profile: %@", LOG_TAG, twinmeContext, profile);
     
-    self = [super initWithTwinmeContext:twinmeContext requestId:requestId timeout:DEFAULT_TIMEOUT];
+    self = [super initWithTwinmeContext:twinmeContext requestId:TLBaseService.DEFAULT_REQUEST_ID timeout:DEFAULT_TIMEOUT];
     
     if (self) {
         _profile = profile;
@@ -98,6 +101,8 @@ static const int DELETE_TWINCODE_DONE = 1 << 11;
         _oldTwincodeInbound = profile.twincodeInbound;
         _oldTwincodeFactoryId = profile.twincodeFactoryId;
         _identityTwincodeOutbound = profile.twincodeOutbound;
+        
+        _onChangeProfileTwincode = block;
     }
     return self;
 }
@@ -221,8 +226,8 @@ static const int DELETE_TWINCODE_DONE = 1 << 11;
     // Last Step
     //
 
-    [self.twinmeContext onChangeProfileTwincodeWithRequestId:self.requestId profile:self.profile];
-    
+    self.onChangeProfileTwincode(TLBaseServiceErrorCodeSuccess, self.profile);
+        
     [self stop];
 }
 
@@ -283,7 +288,7 @@ static const int DELETE_TWINCODE_DONE = 1 << 11;
     DDLogVerbose(@"%@ onErrorWithOperationId: %d errorCode: %d errorParameter: %@", LOG_TAG, operationId, errorCode, errorParameter);
 
     // The delete operation succeeds if we get an item not found error.
-    if (errorCode == TLBaseServiceErrorCodeItemNotFound) {
+    if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) {
         switch (operationId) {
             case UNBIND_TWINCODE_INBOUND:
                 self.state |= UNBIND_TWINCODE_INBOUND_DONE;
@@ -299,8 +304,10 @@ static const int DELETE_TWINCODE_DONE = 1 << 11;
                 break;
         }
     }
-
-    [super onErrorWithOperationId:operationId errorCode:errorCode errorParameter:errorParameter];
+    
+    self.onChangeProfileTwincode(errorCode, nil);
+    
+    [self stop];
 }
 
 @end

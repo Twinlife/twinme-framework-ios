@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2023 twinlife SA.
+ *  Copyright (c) 2023-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -10,6 +10,7 @@
 
 #import <Twinlife/TLRepositoryService.h>
 #import "TLOriginator.h"
+#import "TLSettings.h"
 
 @class TLDatabaseIdentifier;
 @class TLTwincodeInbound;
@@ -18,6 +19,7 @@
 @class TLSpace;
 @class TLAttributeNameValue;
 @class TLImageId;
+@class TLTwinmeContext;
 
 /**
  * Factory used by the RepositoryService to create Twinme objects.
@@ -41,7 +43,7 @@
 // Interface: TLTwinmeObject
 //
 
-@interface TLTwinmeObject : NSObject <TLRepositoryObject>
+@interface TLTwinmeObject : TLBaseSettings <TLRepositoryObject>
 
 @property (readonly, nonnull) TLDatabaseIdentifier *databaseId;
 @property (readonly, nonnull) NSUUID *uuid;
@@ -52,7 +54,6 @@
 @property (nullable) NSUUID *twincodeFactoryId;             // Factory Id for twincodeInbound+twincodeOutbound
 
 @property (nonatomic, nonnull) NSString *name;              // Contact, Group local name
-@property (nonatomic, nonnull) NSString *objectDescription; // Contact, Group local description
 
 - (nonnull instancetype)initWithIdentifier:(nonnull TLDatabaseIdentifier *)identifier uuid:(nonnull NSUUID*)uuid creationDate:(int64_t)creationDate modificationDate:(int64_t)modificationDate;
 
@@ -67,6 +68,15 @@
 - (nullable NSString *)identityDescription;
 
 - (nullable TLImageId *)identityAvatarId;
+
+/// Set the boolean value for the given name.
+- (void)setBooleanWithName:(nonnull NSString *)name value:(BOOL)value twinmeContext:(nonnull TLTwinmeContext *)twinmeContext;
+
+/// Set the string value for the given name.
+- (void)setStringWithName:(nonnull NSString *)name value:(nullable NSString *)value twinmeContext:(nonnull TLTwinmeContext *)twinmeContext;
+
+/// Set a number (do not store a NSNumber to make sure we only store an integer and not a floating point).
+- (void)setNumberWithName:(nonnull NSString *)name value:(int64_t)value twinmeContext:(nonnull TLTwinmeContext *)twinmeContext;
 
 @end
 

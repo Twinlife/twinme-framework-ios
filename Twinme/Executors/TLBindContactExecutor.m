@@ -339,7 +339,7 @@ static const int GET_PEER_TWINCODE_IMAGE_DONE = 1 << 9;
     DDLogVerbose(@"%@ onErrorWithOperationId: %d errorCode: %d errorParameter: %@", LOG_TAG, operationId, errorCode, errorParameter);
 
     if (operationId == INVOKE_TWINCODE_OUTBOUND) {
-        if (errorCode == TLBaseServiceErrorCodeItemNotFound) {
+        if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) {
             // The peer twincode is invalid, unbind/delete the contact.
             [self.twinmeContext unbindContactWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] invocationId:self.invocationId contact:self.contact];
             self.invocationId = nil;

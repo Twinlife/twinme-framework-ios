@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2015-2024 twinlife SA.
+ *  Copyright (c) 2015-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -7,6 +7,7 @@
  *   Christian Jacquemot (Christian.Jacquemot@twinlife-systems.com)
  *   Chedi Baccari (Chedi.Baccari@twinlife-systems.com)
  *   Stephane Carrez (Stephane.Carrez@twin.life)
+ *   Romain Kolb (romain.kolb@skyrock.com)
  */
 
 //
@@ -40,6 +41,8 @@
 #import "TLProfile.h"
 #import "TLSpace.h"
 #import "TLTwinmeAttributes.h"
+#import "TLTwinmeContext.h"
+#import "TLSettings+Private.h"
 
 #define TL_PROFILE_SCHEMA_ID [[NSUUID alloc] initWithUUIDString:@"cfde3269-ce0f-4a8e-976c-4a9e504ff515"]
 #define TL_PROFILE_SCHEMA_VERSION 3
@@ -127,6 +130,8 @@ static TLProfileFactory *factory;
                 }  else if ([name isEqualToString:@"twincodeFactoryId"] && [attribute isKindOfClass:[TLAttributeNameStringValue class]]) {
                     NSString *value = (NSString *) [(TLAttributeNameStringValue *)attribute value];
                     self.twincodeFactoryId = [[NSUUID alloc] initWithUUIDString:value];
+                } else if ([name isEqualToString:@"properties"] && [attribute isKindOfClass:[TLAttributeNameListValue class]]) {
+                    [self updateWithAttributes:(NSArray<TLAttributeNameValue *> *) attribute.value];
                 }
             }
         }
@@ -146,6 +151,7 @@ static TLProfileFactory *factory;
     TLTwincodeOutbound *twincodeOutbound;
     NSUUID *twincodeFactoryId;
     TLSpace *space;
+    TLAttributeNameListValue *settings;
     @synchronized (self) {
         name = self.name;
         description = self.objectDescription;
@@ -153,12 +159,16 @@ static TLProfileFactory *factory;
         twincodeInbound = self.twincodeInbound;
         twincodeOutbound = self.twincodeOutbound;
         twincodeFactoryId = self.twincodeFactoryId;
+        settings = [self exportProperties];
     }
     NSMutableArray *attributes = [NSMutableArray array];
     if (exportAll) {
         [self exportAttributes:attributes name:name description:description twincodeInbound:twincodeInbound twincodeOutbound:twincodeOutbound twincodeFactoryId:twincodeFactoryId space:space];
     }
     [attributes addObject:[[TLAttributeNameLongValue alloc] initWithName:@"priority" longValue:self.priority]];
+    if (settings) {
+        [attributes addObject:settings];
+    }
     return attributes;
 }
 
@@ -301,6 +311,69 @@ static TLProfileFactory *factory;
     TLProfile *profile = [[TLProfile alloc] initWithIdentifier:identifier uuid:uuid creationDate:creationDate name:objectName description:objectDescription attributes:attributes modificationDate:creationDate];
     [importService importWithObject:profile twincodeFactoryId:twincodeFactoryId twincodeInboundId:twincodeInboundId twincodeOutboundId:twincodeOutboundId peerTwincodeOutboundId:nil ownerId:spaceId];
     return profile;
+}
+
+- (void)syncObjectWithTwinlifeContext:(nonnull TLTwinlifeContext *)twinlifeContext object:(nonnull id<TLRepositoryObject>)object withBlock:(nonnull void (^)(TLBaseServiceErrorCode status, _Nullable id<TLRepositoryObject>))block{
+    DDLogVerbose(@"%@ syncObjectWithTwinlifeContext:%@ object:%@", LOG_TAG, twinlifeContext, object);
+    
+    if (![object isKindOfClass:TLProfile.class]) {
+        DDLogError(@"%@ object is not a TLProfile: %@", LOG_TAG, object);
+        block(TLBaseServiceErrorCodeBadRequest, object);
+        return;
+    }
+    
+    TLProfile *profile = (TLProfile *)object;
+
+    if (![twinlifeContext isKindOfClass:TLTwinmeContext.class]) {
+        DDLogError(@"%@ twinlifeContext is not a TLTwinmeContext: %@", LOG_TAG, twinlifeContext);
+        block(TLBaseServiceErrorCodeLibraryError, object);
+        return;
+    }
+    
+    TLTwinmeContext *twinmeContext = (TLTwinmeContext *)twinlifeContext;
+    
+    if (!profile.twincodeOutbound) {
+        DDLogWarn(@"%@ Profile has no twincode outbound, creating a new one: %@", LOG_TAG, profile);
+        [twinmeContext changeProfileTwincodeWithProfile:profile withBlock:block];
+        return;
+    }
+    
+    [twinmeContext.getTwincodeOutboundService updateTwincodeWithTwincode:profile.twincodeOutbound attributes:profile.twincodeOutbound.getAttributes deleteAttributeNames:nil withBlock:^(TLBaseServiceErrorCode errorCode, TLTwincodeOutbound * _Nullable twincodeOutbound) {
+        if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) {
+            [twinmeContext changeProfileTwincodeWithProfile:profile withBlock:block];
+            return;
+        } else if (errorCode != TLBaseServiceErrorCodeSuccess) {
+            DDLogError(@"%@ Error invoking twincode: %d for profile: %@", LOG_TAG, errorCode, profile);
+        } else {
+            DDLogVerbose(@"%@ Successfully update twincode for profile: %@", LOG_TAG, profile);
+        }
+        
+        block(errorCode, object);
+    }];
+}
+
+- (void)deleteObjectWithTwinlifeContext:(nonnull TLTwinlifeContext *)twinlifeContext object:(nonnull id<TLRepositoryObject>)object withBlock:(nonnull void (^)(TLBaseServiceErrorCode status, _Nullable id<TLRepositoryObject>))block{
+    DDLogVerbose(@"%@ deleteObjectWithTwinlifeContext:%@ object:%@", LOG_TAG, twinlifeContext, object);
+    
+    if (![object isKindOfClass:TLProfile.class]) {
+        DDLogError(@"%@ object is not a TLProfile: %@", LOG_TAG, object);
+        block(TLBaseServiceErrorCodeBadRequest, object);
+        return;
+    }
+    
+    TLProfile *profile = (TLProfile *)object;
+
+    if (![twinlifeContext isKindOfClass:TLTwinmeContext.class]) {
+        DDLogError(@"%@ twinlifeContext is not a TLTwinmeContext: %@", LOG_TAG, twinlifeContext);
+        block(TLBaseServiceErrorCodeLibraryError, object);
+        return;
+    }
+    
+    TLTwinmeContext *twinmeContext = (TLTwinmeContext *)twinlifeContext;
+    
+    [twinmeContext deleteProfileWithRequestId:-1L profile:profile];
+    
+    block(TLBaseServiceErrorCodeSuccess, object);
 }
 
 @end

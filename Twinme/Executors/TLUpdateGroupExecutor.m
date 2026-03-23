@@ -629,7 +629,7 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 17;
 - (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(NSString *)errorParameter {
     DDLogVerbose(@"%@ onErrorWithOperationId: %d errorCode: %d errorParameter: %@", LOG_TAG, operationId, errorCode, errorParameter);
 
-    if (errorCode == TLBaseServiceErrorCodeItemNotFound && operationId == INVOKE_TWINCODE_OUTBOUND) {
+    if ((errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) && operationId == INVOKE_TWINCODE_OUTBOUND) {
         if (self.refreshMembers.count > 0) {
             [self.refreshMembers removeObjectAtIndex:0];
         }

@@ -246,7 +246,7 @@ static const int DELETE_OBJECT_DONE = 1 << 7;
     }
     
     // The delete operation succeeds if we get an item not found error.
-    if (errorCode == TLBaseServiceErrorCodeItemNotFound) {
+    if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) {
         switch (operationId) {
             case UNBIND_TWINCODE_INBOUND:
                 self.state |= UNBIND_TWINCODE_INBOUND_DONE;
