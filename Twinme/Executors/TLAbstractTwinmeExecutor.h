@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2019-2025 twinlife SA.
+ *  Copyright (c) 2019-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -16,10 +16,12 @@
 
 @interface TLExecutorAssertPoint : TLAssertPoint
 
-+(nonnull TLAssertPoint *)CONTACT_INVARIANT;
-+(nonnull TLAssertPoint *)EXCEPTION;
-+(nonnull TLAssertPoint *)PARAMETER;
-+(nonnull TLAssertPoint *)INVALID_TWINCODE;
++ (nonnull TLAssertPoint *)CONTACT_INVARIANT;
++ (nonnull TLAssertPoint *)EXCEPTION;
++ (nonnull TLAssertPoint *)PARAMETER;
++ (nonnull TLAssertPoint *)INVALID_TWINCODE;
++ (nonnull TLAssertPoint *)UPGRADE_GROUP_NO_PUBLIC_KEY;
++ (nonnull TLAssertPoint *)UPGRADE_GROUP_ERROR;
 
 @end
 

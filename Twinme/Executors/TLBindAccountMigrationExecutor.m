@@ -1,9 +1,10 @@
 /*
- *  Copyright (c) 2024-2025 twinlife SA.
+ *  Copyright (c) 2024-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
  *   Romain Kolb (romain.kolb@skyrock.com)
+ *   Stephane Carrez (Stephane.Carrez@twin.life)
  */
 
 #import <CocoaLumberjack.h>
@@ -17,6 +18,7 @@
 
 #import "TLBindAccountMigrationExecutor.h"
 #import "TLTwinmeContextImpl.h"
+#import "TLPairInviteInvocation.h"
 #import "TLPairProtocol.h"
 #import "TLAccountMigration.h"
 #import "TLNotificationCenter.h"
@@ -31,11 +33,9 @@ static const int ddLogLevel = DDLogLevelWarning;
 // Executor and delegates are running in the twinlife serial queue provided by the twinlife library
 // Executor and delegates are retained between start() and stop() calls
 //
-// version: 1.5
+// version: 1.6
 //
 
-static const int GET_PEER_TWINCODE_OUTBOUND = 1 << 0;
-static const int GET_PEER_TWINCODE_OUTBOUND_DONE = 1 << 1;
 static const int UPDATE_TWINCODE_INBOUND = 1 << 2;
 static const int UPDATE_TWINCODE_INBOUND_DONE = 1 << 3;
 static const int UPDATE_OBJECT = 1 << 4;
@@ -52,8 +52,7 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 7;
 @property (nonatomic, nullable) NSUUID *invocationId;
 @property (nonatomic, readonly, nonnull) TLAccountMigration *accountMigration;
 @property (nonatomic, readonly, nullable) TLTwincodeInbound *twincodeInbound;
-@property (nonatomic, readonly, nonnull) NSUUID *peerTwincodeOutboundId;
-@property (nonatomic, nullable) TLTwincodeOutbound *peerTwincodeOutbound;
+@property (nonatomic, readonly, nonnull) TLTwincodeOutbound *peerTwincodeOutbound;
 @property (nonatomic) BOOL invokePeer;
 @property (copy, nonatomic) void (^consumer) (TLBaseServiceErrorCode, TLAccountMigration * _Nullable);
 
@@ -62,8 +61,6 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 7;
 - (void)onOperation;
 
 - (void)onUpdateTwincodeInbound:(nullable TLTwincodeInbound *)twincodeInbound errorCode:(TLBaseServiceErrorCode)errorCode;
-
-- (void)onGetTwincodeOutbound:(nullable TLTwincodeOutbound *)twincodeOutbound errorCode:(TLBaseServiceErrorCode)errorCode;
 
 - (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(nullable NSString *)errorParameter;
 
@@ -80,15 +77,15 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 7;
 
 @implementation TLBindAccountMigrationExecutor
 
-- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId invocationId:(nonnull NSUUID *)invocationId accountMigration:(nonnull TLAccountMigration *)accountMigration peerTwincodeOutboundId:(nonnull NSUUID *)peerTwincodeOutboundId {
-    DDLogVerbose(@"%@ initWithTwinmeContext: %@ requestId: %lld invocationId: %@ accountMigration: %@ peerTwincodeOutboundId: %@", LOG_TAG, twinmeContext, requestId, invocationId, accountMigration, peerTwincodeOutboundId);
+- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext invocation:(nonnull TLPairInviteInvocation *)invocation accountMigration:(nonnull TLAccountMigration *)accountMigration {
+    DDLogVerbose(@"%@ initWithTwinmeContext: %@ invocation: %@ accountMigration: %@", LOG_TAG, twinmeContext, invocation, accountMigration);
     
-    self = [super initWithTwinmeContext:twinmeContext requestId:requestId];
+    self = [super initWithTwinmeContext:twinmeContext requestId:TLBaseService.DEFAULT_REQUEST_ID];
     
     if (self) {
-        _invocationId = invocationId;
+        _invocationId = invocation.uuid;
         _accountMigration = accountMigration;
-        _peerTwincodeOutboundId = peerTwincodeOutboundId;
+        _peerTwincodeOutbound = invocation.twincodeOutbound;
         _twincodeInbound = accountMigration.twincodeInbound;
         _invokePeer = !accountMigration.isBound;
         
@@ -102,19 +99,6 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 7;
     return self;
 }
 
-/*- (instancetype)initWithTwinmeContext:(TLTwinmeContext *)twinmeContext invocation:(nonnull TLPairInviteInvocation *)invocation accountMigration:(nonnull TLAccountMigration *)accountMigration {
-    self = [super initWithTwinmeContext:twinmeContext requestId:TLBaseService.DEFAULT_REQUEST_ID];
-
-    if (self) {
-        _invocationId = invocation.uuid;
-        _accountMigration = accountMigration;
-        _peerTwincodeOutboundId = invocation.twincodeOutboundId;
-        _twincodeInbound = invocation.twin
-    }
-    
-    return self;
-}*/
-
 - (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext accountMigration:(nonnull TLAccountMigration *)accountMigration peerTwincodeOutbound:(nonnull TLTwincodeOutbound *)peerTwincodeOutbound consumer:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLAccountMigration * _Nullable accountMigration))consumer {
     DDLogVerbose(@"%@ initWithTwinmeContext: %@ accountMigration: %@ peerTwincodeOutbound: %@", LOG_TAG, twinmeContext, accountMigration, peerTwincodeOutbound);
     
@@ -124,12 +108,10 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 7;
         _invocationId = nil;
         _accountMigration = accountMigration;
         _peerTwincodeOutbound = peerTwincodeOutbound;
-        _peerTwincodeOutboundId = peerTwincodeOutbound.uuid;
         _twincodeInbound = accountMigration.twincodeInbound;
         _invokePeer = YES;
         _consumer = consumer;
 
-        TL_ASSERT_NOT_NULL(twinmeContext, _peerTwincodeOutboundId, [TLExecutorAssertPoint PARAMETER], [TLAssertValue initWithNumber:1], nil);
         TL_ASSERT_NOT_NULL(twinmeContext, _twincodeInbound, [TLExecutorAssertPoint PARAMETER], [TLAssertValue initWithNumber:2], nil);
     }
     return self;
@@ -153,9 +135,6 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 7;
     DDLogVerbose(@"%@ onTwinlifeOnline", LOG_TAG);
     
     if (self.restarted) {
-        if ((self.state & GET_PEER_TWINCODE_OUTBOUND) != 0 && (self.state & GET_PEER_TWINCODE_OUTBOUND_DONE) == 0) {
-            self.state &= ~GET_PEER_TWINCODE_OUTBOUND;
-        }
         if ((self.state & UPDATE_TWINCODE_INBOUND) != 0 && (self.state & UPDATE_TWINCODE_INBOUND_DONE) == 0) {
             self.state &= ~UPDATE_TWINCODE_INBOUND;
         }
@@ -173,33 +152,15 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 7;
     if (self.stopped) {
         return;
     }
-    
-    //
-    // Step 1: get the peer twincode.
-    //
-    
-    if ((self.state & GET_PEER_TWINCODE_OUTBOUND) == 0) {
-        self.state |= GET_PEER_TWINCODE_OUTBOUND;
 
-        DDLogVerbose(@"%@ getTwincodeWithTwincodeId: %@", LOG_TAG, self.peerTwincodeOutboundId);
-        [[self.twinmeContext getTwincodeOutboundService] getTwincodeWithTwincodeId:self.peerTwincodeOutboundId refreshPeriod:TL_LONG_REFRESH_PERIOD withBlock:^(TLBaseServiceErrorCode errorCode, TLTwincodeOutbound *twincodeOutbound) {
-            [self onGetTwincodeOutbound:twincodeOutbound errorCode:errorCode];
-        }];
-        return;
-    }
-    if ((self.state & GET_PEER_TWINCODE_OUTBOUND_DONE) == 0) {
-        return;
-    }
-    
     //
-    // Step 2
+    // Step 1: update inbound twincode to indicate the peer twincode outbound id.
     //
-    
     if ((self.state & UPDATE_TWINCODE_INBOUND) == 0) {
         self.state |= UPDATE_TWINCODE_INBOUND;
                 
         NSMutableArray *twincodeInboundAttributes = [NSMutableArray array];
-        [TLPairProtocol setTwincodeAttributePairTwincodeId:twincodeInboundAttributes twincodeId:self.peerTwincodeOutboundId];
+        [TLPairProtocol setTwincodeAttributePairTwincodeId:twincodeInboundAttributes twincodeId:self.peerTwincodeOutbound.uuid];
         DDLogVerbose(@"%@ updateTwincodeWithRequestTwincode: %@ attributes: %@ deleteAttributeNames: %@", LOG_TAG, self.twincodeInbound, twincodeInboundAttributes, nil);
         [[self.twinmeContext getTwincodeInboundService] updateTwincodeWithTwincode:self.twincodeInbound attributes:twincodeInboundAttributes deleteAttributeNames:nil withBlock:^(TLBaseServiceErrorCode errorCode, TLTwincodeInbound *twincodeInbound) {
             [self onUpdateTwincodeInbound:twincodeInbound errorCode:errorCode];
@@ -270,22 +231,6 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 7;
     [self stop];
 }
 
-- (void)onGetTwincodeOutbound:(nullable TLTwincodeOutbound *)twincodeOutbound errorCode:(TLBaseServiceErrorCode)errorCode {
-    DDLogVerbose(@"%@ onGetTwincodeOutbound: %@ errorCode: %d", LOG_TAG, twincodeOutbound, errorCode);
-    
-    if (errorCode != TLBaseServiceErrorCodeSuccess || twincodeOutbound == nil) {
-        [self onErrorWithOperationId:GET_PEER_TWINCODE_OUTBOUND errorCode:errorCode errorParameter:self.peerTwincodeOutboundId.UUIDString];
-        return;
-    }
-    
-    TL_ASSERT_EQUAL(self.twinmeContext, twincodeOutbound.uuid, self.peerTwincodeOutboundId, [TLExecutorAssertPoint INVALID_TWINCODE], TLAssertionParameterTwincodeId, [TLAssertValue initWithNumber:3], [TLAssertValue initWithTwincodeOutbound:twincodeOutbound], nil);
-
-    self.state |= GET_PEER_TWINCODE_OUTBOUND_DONE;
-
-    self.peerTwincodeOutbound = twincodeOutbound;
-    [self onOperation];
-}
-
 - (void)onUpdateObject:(nullable id<TLRepositoryObject>)object errorCode:(TLBaseServiceErrorCode)errorCode {
     DDLogVerbose(@"%@ onUpdateObject: %d object: %@", LOG_TAG, errorCode, object);
 
@@ -314,7 +259,7 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 7;
     DDLogVerbose(@"%@ onUpdateTwincodeInbound: %d twincodeInbound=%@", LOG_TAG, errorCode, twincodeInbound);
 
     if (errorCode != TLBaseServiceErrorCodeSuccess || !twincodeInbound) {
-        [self onErrorWithOperationId:GET_PEER_TWINCODE_OUTBOUND errorCode:errorCode errorParameter:self.peerTwincodeOutboundId.UUIDString];
+        [self onErrorWithOperationId:UPDATE_TWINCODE_INBOUND errorCode:errorCode errorParameter:nil];
         return;
     }
     
@@ -329,21 +274,16 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 7;
         self.restarted = YES;
         return;
     }
-    
-    if (operationId == INVOKE_TWINCODE_OUTBOUND) {
+
+    // If the peer twincode or our twincode inbound are no longer valid, delete the account migration object and stop.
+    if (operationId == INVOKE_TWINCODE_OUTBOUND || operationId == UPDATE_TWINCODE_INBOUND) {
         if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) {
-            self.state |= INVOKE_TWINCODE_OUTBOUND_DONE;
-            return;
+            [self.twinmeContext deleteAccountMigrationWithAccountMigration:self.accountMigration withBlock:^(TLBaseServiceErrorCode errorCode, NSUUID *accountMigrationId) {
+                
+            }];
         }
     }
-    
-    if (operationId == GET_PEER_TWINCODE_OUTBOUND) {
-        if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) {
-            [self stop];
-            return;
-        }
-    }
-    
+
     // Mark the executor as stopped before calling the result method either fireOnError() or onGet().
     [self stop];
     

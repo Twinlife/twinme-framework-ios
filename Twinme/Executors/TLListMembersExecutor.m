@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2025 twinlife SA.
+ *  Copyright (c) 2025-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -13,6 +13,7 @@
 #import <Twinlife/TLConversationService.h>
 
 #import "TLListMembersExecutor.h"
+#import "TLRefreshRosterExecutor.h"
 #import "TLTwinmeContextImpl.h"
 #import "TLGroup.h"
 #import "TLGroupMember.h"
@@ -30,10 +31,12 @@ static const int ddLogLevel = DDLogLevelWarning;
 // version: 1.1
 //
 
-static const int LIST_MEMBERS = 1 << 0;
-static const int FETCH_MEMBERS = 1 << 1;
-static const int GET_GROUP_MEMBER = 1 << 2;
-static const int GET_GROUP_MEMBER_DONE = 1 << 3;
+static const int REFRESH_ROSTER = 1 << 0;
+static const int REFRESH_ROSTER_DONE = 1 << 1;
+static const int LIST_MEMBERS = 1 << 2;
+static const int FETCH_MEMBERS = 1 << 3;
+static const int GET_GROUP_MEMBER = 1 << 4;
+static const int GET_GROUP_MEMBER_DONE = 1 << 5;
 
 //
 // Interface(): TLListMembersExecutor
@@ -42,6 +45,7 @@ static const int GET_GROUP_MEMBER_DONE = 1 << 3;
 @interface TLListMembersExecutor ()
 
 @property (nonatomic, readonly, nonnull) id<TLOriginator> subject;
+@property (nonatomic, readonly, nullable) TLGroup *group;
 @property (nonatomic, readonly) TLGroupMemberFilterType filter;
 @property (nonatomic, readonly, nonnull) NSMutableArray<TLGroupMember *> *members;
 @property (nonatomic, readonly, nonnull) NSMutableArray<NSUUID *> *unknownMembers;
@@ -75,6 +79,7 @@ static const int GET_GROUP_MEMBER_DONE = 1 << 3;
         _members = [[NSMutableArray alloc] init];
         _unknownMembers = [[NSMutableArray alloc] init];
         _memberTwincodes = [[NSMutableArray alloc] init];
+        _group = [twinmeContext isConnected] && [group needMemberRefresh] ? group : nil;
     }
     return self;
 }
@@ -90,6 +95,7 @@ static const int GET_GROUP_MEMBER_DONE = 1 << 3;
         _onListGroupMember = block;
         _members = [[NSMutableArray alloc] init];
         _unknownMembers = [[NSMutableArray alloc] init];
+        _group = nil;
         self.state = LIST_MEMBERS;
     }
     return self;
@@ -103,7 +109,29 @@ static const int GET_GROUP_MEMBER_DONE = 1 << 3;
     if (self.stopped) {
         return;
     }
-    
+
+    //
+    // Optional step: if this is a group with a secure roster, trigger a refresh by asking the list of members to the
+    // server.  Such refresh is done only once every 24 hours, if the device is connected.
+    //
+    if (self.group) {
+        if ((self.state & REFRESH_ROSTER) == 0) {
+            self.state |= REFRESH_ROSTER;
+
+            TLRefreshRosterExecutor *refreshRosterExecutor = [[TLRefreshRosterExecutor alloc] initWithTwinmeContext:self.twinmeContext group:self.group withBlock:^(TLBaseServiceErrorCode errorCode) {
+                self.state |= REFRESH_ROSTER_DONE;
+                
+                [self onOperation];
+            }];
+            [refreshRosterExecutor start];
+            return;
+        }
+
+        if ((self.state & REFRESH_ROSTER_DONE) == 0) {
+            return;
+        }
+    }
+
     //
     // Step 1: get the list of group member conversations.
     //

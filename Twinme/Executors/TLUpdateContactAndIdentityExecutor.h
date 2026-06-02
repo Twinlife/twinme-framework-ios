@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2015-2024 twinlife SA.
+ *  Copyright (c) 2015-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -25,7 +25,7 @@
 
 - (nullable instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId contact:(nonnull TLContact *)contact contactName:(nonnull NSString *)contactName description:(nullable NSString *)description;
 
-- (nullable instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId contact:(nonnull TLContact *)contact identityName:(nonnull NSString *)identityName identityAvatar:(nonnull UIImage *)identityAvatar identityLargeAvatar:(nullable UIImage *)identityLargeAvatar description:(nullable NSString *)description capabilities:(nullable TLCapabilities*)capabilities;
+- (nullable instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId contact:(nonnull TLContact *)contact identityName:(nonnull NSString *)identityName identityAvatar:(nullable UIImage *)identityAvatar identityLargeAvatar:(nullable UIImage *)identityLargeAvatar description:(nullable NSString *)description capabilities:(nullable TLCapabilities*)capabilities;
 
 - (nullable instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId contact:(nonnull TLContact *)contact identityName:(nullable NSString *)identityName identityAvatarId:(nullable TLImageId *)identityAvatarId identityDescription:(nullable NSString *)identityDescription capabilities:(nullable TLCapabilities*)capabilities timeout:(NSTimeInterval)timeout;
 

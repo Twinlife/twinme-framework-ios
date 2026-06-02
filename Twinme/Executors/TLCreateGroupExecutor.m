@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2018-2025 twinlife SA.
+ *  Copyright (c) 2018-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -17,6 +17,7 @@
 #import <Twinlife/TLConversationService.h>
 #import <Twinlife/TLGroupProtocol.h>
 #import <Twinlife/TLImageService.h>
+#import <Twinlife/TLSecureRosterService.h>
 
 #import "TLProfile.h"
 #import "TLGroup.h"
@@ -40,7 +41,7 @@ static const int ddLogLevel = DDLogLevelWarning;
 // Executor and delegates are running in the twinlife serial queue provided by the twinlife library
 // Executor and delegates are retained between start() and stop() calls
 //
-// version: 1.8
+// version: 1.9
 //
 
 /**
@@ -48,6 +49,7 @@ static const int ddLogLevel = DDLogLevelWarning;
  *
  * - create the group twincode with the group name and group avatar (optional),
  * - create the group member twincode with the member name and avatar,
+ * - create the secure roster if we create the group twincode, configure the secure roster with public key,
  * - get the group member twincode outbound,
  * - get the group twincode outbound,
  * - create the group local object in the repository,
@@ -63,17 +65,26 @@ static const int CREATE_MEMBER_TWINCODE = 1 << 5;
 static const int CREATE_MEMBER_TWINCODE_DONE = 1 << 6;
 static const int CREATE_GROUP_TWINCODE = 1 << 7;
 static const int CREATE_GROUP_TWINCODE_DONE = 1 << 8;
-static const int GET_GROUP_TWINCODE_OUTBOUND = 1 << 9;
-static const int GET_GROUP_TWINCODE_OUTBOUND_DONE = 1 << 10;
-static const int GET_GROUP_IMAGE = 1 << 11;
-static const int GET_GROUP_IMAGE_DONE = 1 << 12;
-static const int CREATE_GROUP_OBJECT = 1 << 13;
-static const int CREATE_GROUP_OBJECT_DONE = 1 << 14;
-static const int INVOKE_TWINCODE_OUTBOUND = 1 << 15;
-static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 16;
-static const int ACCEPT_INVITATION = 1 << 17;
-static const int UPDATE_GROUP = 1 << 19;
-static const int UPDATE_GROUP_DONE = 1 << 20;
+static const int UPDATE_GROUP_TWINCODE = 1 << 9;
+static const int UPDATE_GROUP_TWINCODE_DONE = 1 << 10;
+static const int GET_GROUP_TWINCODE_OUTBOUND = 1 << 11;
+static const int GET_GROUP_TWINCODE_OUTBOUND_DONE = 1 << 12;
+static const int GET_GROUP_IMAGE = 1 << 13;
+static const int GET_GROUP_IMAGE_DONE = 1 << 14;
+static const int CREATE_ROSTER = 1 << 15;
+static const int CREATE_ROSTER_DONE = 1 << 16;
+static const int ADD_ROSTER_KEY = 1 << 17;
+static const int ADD_ROSTER_KEY_DONE = 1 << 18;
+static const int ADD_ROSTER_MEMBER = 1 << 19;
+static const int ADD_ROSTER_MEMBER_DONE = 1 << 20;
+static const int CREATE_GROUP_OBJECT = 1 << 21;
+static const int CREATE_GROUP_OBJECT_DONE = 1 << 22;
+static const int INVOKE_TWINCODE_OUTBOUND = 1 << 23;
+static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 24;
+static const int ACCEPT_INVITATION = 1 << 25;
+// static const int ACCEPT_INVITATION_DONE = 1 << 26;
+static const int UPDATE_GROUP = 1 << 27;
+static const int UPDATE_GROUP_DONE = 1 << 28;
 
 //
 // Interface: TLCreateGroupExecutor ()
@@ -91,6 +102,7 @@ static const int UPDATE_GROUP_DONE = 1 << 20;
 @property (nonatomic, readonly, nullable) TLTwincodeOutbound *invitationTwincode;
 @property (nonatomic, readonly, nullable) TLInvitationDescriptor *invitation;
 
+@property (nonatomic, nullable) TLRosterId *rosterId;
 @property (nonatomic, nullable) TLGroup *group;
 @property (nonatomic, nullable) NSUUID *groupTwincodeId;
 @property (nonatomic, nullable) NSUUID *groupTwincodeFactoryId;
@@ -238,6 +250,18 @@ static const int UPDATE_GROUP_DONE = 1 << 20;
         if ((self.state & CREATE_GROUP_TWINCODE) != 0 && (self.state & CREATE_GROUP_TWINCODE_DONE) == 0)  {
             self.state &= ~CREATE_GROUP_TWINCODE;
         }
+        if ((self.state & UPDATE_GROUP_TWINCODE) != 0 && (self.state & UPDATE_GROUP_TWINCODE_DONE) == 0)  {
+            self.state &= ~UPDATE_GROUP_TWINCODE;
+        }
+        if ((self.state & CREATE_ROSTER) != 0 && (self.state & CREATE_ROSTER_DONE) == 0) {
+            self.state &= ~CREATE_ROSTER;
+        }
+        if ((self.state & ADD_ROSTER_KEY) != 0 && (self.state & ADD_ROSTER_KEY_DONE) == 0) {
+            self.state &= ~ADD_ROSTER_KEY;
+        }
+        if ((self.state & ADD_ROSTER_MEMBER) != 0 && (self.state & ADD_ROSTER_MEMBER_DONE) == 0) {
+            self.state &= ~ADD_ROSTER_MEMBER;
+        }
         if ((self.state & CREATE_MEMBER_TWINCODE) != 0 && (self.state & CREATE_MEMBER_TWINCODE_DONE) == 0) {
             self.state &= ~CREATE_MEMBER_TWINCODE;
         }
@@ -354,7 +378,9 @@ static const int UPDATE_GROUP_DONE = 1 << 20;
     //
     // Step 3: create the group twincode (unless we are joining a group).
     //
-    if (self.groupTwincodeId == nil) {
+    // If we are owner of the group, setup the secure roster with the group public key as
+    // the primary key to sign other public keys and group members.
+    if (self.isOwner) {
         
         if ((self.state & CREATE_GROUP_TWINCODE) == 0) {
             self.state |= CREATE_GROUP_TWINCODE;
@@ -363,7 +389,59 @@ static const int UPDATE_GROUP_DONE = 1 << 20;
 
             NSMutableArray *twincodeFactoryAttributes = [NSMutableArray array];
             [TLPairProtocol setTwincodeAttributePair:twincodeFactoryAttributes];
+
+            DDLogVerbose(@"%@ createTwincodeWithFactoryAttributes: %@ twincodeInboundAttributes: %@ twincodeOutboundAttributes: %@ twincodeSwitchAttributes: %@", LOG_TAG, twincodeFactoryAttributes, nil, nil, nil);
             
+            [[self.twinmeContext getTwincodeFactoryService] createTwincodeWithFactoryAttributes:twincodeFactoryAttributes inboundAttributes:nil outboundAttributes:nil switchAttributes:nil twincodeSchemaId:[TLGroup SCHEMA_ID] withBlock:^(TLBaseServiceErrorCode errorCode, TLTwincodeFactory *twincodeFactory) {
+                [self onCreateGroupTwincodeFactory:twincodeFactory errorCode:errorCode];
+            }];
+            return;
+        }
+        if ((self.state & CREATE_GROUP_TWINCODE_DONE) == 0) {
+            return;
+        }
+
+        if ((self.state & CREATE_ROSTER) == 0) {
+            self.state |= CREATE_ROSTER;
+
+            [[self.twinmeContext getSecureRosterService] createRosterWithCreateOptions:0 rosterSchemaId:[TLGroup SCHEMA_ID] signingTwincode:self.groupTwincodeOutbound complete:^(TLBaseServiceErrorCode errorCode, TLRosterId *rosterId) {
+                [self onCreateSecureRoster:rosterId errorCode:errorCode];
+            }];
+            return;
+        }
+        if ((self.state & CREATE_ROSTER_DONE) == 0) {
+            return;
+        }
+
+        if ((self.state & ADD_ROSTER_KEY) == 0) {
+            self.state |= ADD_ROSTER_KEY;
+
+            [[self.twinmeContext getSecureRosterService] setRosterPublicKeyWithRosterId:self.rosterId signingMember:self.groupTwincodeOutbound newSigningTwincode:self.groupTwincodeOutbound complete:^(TLBaseServiceErrorCode errorCode) {
+                [self onSetRosterPublicKey:errorCode];
+            }];
+            return;
+        }
+        if ((self.state & ADD_ROSTER_KEY_DONE) == 0) {
+            return;
+        }
+
+        if ((self.state & ADD_ROSTER_MEMBER) == 0) {
+            self.state |= ADD_ROSTER_MEMBER;
+            
+            [[self.twinmeContext getSecureRosterService] addMemberWithRosterId:self.rosterId signingMember:self.groupTwincodeOutbound newMemberTwincode:self.memberTwincodeOutbound newMemberPermission:TL_ALL_PERMISSIONS complete:^(TLBaseServiceErrorCode errorCode) {
+                [self onAddMember:errorCode];
+            }];
+            return;
+        }
+        if ((self.state & ADD_ROSTER_MEMBER_DONE) == 0) {
+            return;
+        }
+
+        if ((self.state & UPDATE_GROUP_TWINCODE) == 0) {
+            self.state |= UPDATE_GROUP_TWINCODE;
+            
+            TL_ASSERT_NOT_NULL(self.twinmeContext, self.name, [TLExecutorAssertPoint PARAMETER], [TLAssertValue initWithNumber:1], nil);
+
             NSMutableArray *twincodeOutboundAttributes = [NSMutableArray array];
             [TLTwinmeAttributes setTwincodeAttributeName:twincodeOutboundAttributes name:self.name];
             
@@ -376,15 +454,16 @@ static const int UPDATE_GROUP_DONE = 1 << 20;
             }
             
             [TLTwinmeAttributes setTwincodeAttributeCreatedBy:twincodeOutboundAttributes twincodeId:self.memberTwincode.twincodeOutbound.uuid];
+            [TLGroupProtocol setSecureRosterId:twincodeOutboundAttributes rosterId:self.rosterId];
             
-            DDLogVerbose(@"%@ createTwincodeWithFactoryAttributes: %@ twincodeInboundAttributes: %@ twincodeOutboundAttributes: %@ twincodeSwitchAttributes: %@", LOG_TAG, twincodeFactoryAttributes, nil, twincodeOutboundAttributes, nil);
+            DDLogVerbose(@"%@ updateTwincodeWithTwincode: %@ twincodeOutboundAttributes: %@", LOG_TAG, self.groupTwincodeOutbound, twincodeOutboundAttributes);
             
-            [[self.twinmeContext getTwincodeFactoryService] createTwincodeWithFactoryAttributes:twincodeFactoryAttributes inboundAttributes:nil outboundAttributes:twincodeOutboundAttributes switchAttributes:nil twincodeSchemaId:[TLGroup SCHEMA_ID] withBlock:^(TLBaseServiceErrorCode errorCode, TLTwincodeFactory *twincodeFactory) {
-                [self onCreateGroupTwincodeFactory:twincodeFactory errorCode:errorCode];
+            [[self.twinmeContext getTwincodeOutboundService] updateTwincodeWithTwincode:self.groupTwincodeOutbound attributes:twincodeOutboundAttributes deleteAttributeNames:nil withBlock:^(TLBaseServiceErrorCode errorCode, TLTwincodeOutbound *twincodeOutbound) {
+                [self onUpdateGroupTwincode:twincodeOutbound errorCode:errorCode];
             }];
             return;
         }
-        if ((self.state & CREATE_GROUP_TWINCODE_DONE) == 0) {
+        if ((self.state & UPDATE_GROUP_TWINCODE_DONE) == 0) {
             return;
         }
     }
@@ -392,7 +471,6 @@ static const int UPDATE_GROUP_DONE = 1 << 20;
     //
     // Step 4: get the group twincode outbound.
     //
-    
     if ((self.state & GET_GROUP_TWINCODE_OUTBOUND) == 0) {
         self.state |= GET_GROUP_TWINCODE_OUTBOUND;
         
@@ -574,6 +652,20 @@ static const int UPDATE_GROUP_DONE = 1 << 20;
     self.groupTwincodeOutbound = twincodeFactory.twincodeOutbound;
     self.groupTwincodeId = twincodeFactory.twincodeOutbound.uuid;
     self.groupTwincodeFactoryId = twincodeFactory.uuid;
+    self.groupTwincodeOutbound = twincodeFactory.twincodeOutbound;
+    [self onOperation];
+}
+
+- (void)onUpdateGroupTwincode:(nullable TLTwincodeOutbound *)twincodeOutbound errorCode:(TLBaseServiceErrorCode)errorCode {
+    DDLogVerbose(@"%@ onUpdateGroupTwincode: %@", LOG_TAG, twincodeOutbound);
+    
+    if (errorCode != TLBaseServiceErrorCodeSuccess || twincodeOutbound == nil) {
+        
+        [self onErrorWithOperationId:UPDATE_GROUP_TWINCODE errorCode:errorCode errorParameter:nil];
+        return;
+    }
+
+    self.state |= UPDATE_GROUP_TWINCODE_DONE;
     [self onOperation];
 }
 
@@ -589,6 +681,7 @@ static const int UPDATE_GROUP_DONE = 1 << 20;
     self.state |= CREATE_MEMBER_TWINCODE_DONE;
     
     self.memberTwincode = twincodeFactory;
+    self.memberTwincodeOutbound = twincodeFactory.twincodeOutbound;
     [self onOperation];
 }
 
@@ -607,6 +700,46 @@ static const int UPDATE_GROUP_DONE = 1 << 20;
     
     self.groupTwincodeOutbound = twincodeOutbound;
     self.groupAvatarId = [twincodeOutbound avatarId];
+    [self onOperation];
+}
+
+- (void)onCreateSecureRoster:(nullable TLRosterId *)rosterId errorCode:(TLBaseServiceErrorCode)errorCode {
+    DDLogVerbose(@"%@ onCreateSecureRoster: %@", LOG_TAG, rosterId);
+    
+    if (errorCode != TLBaseServiceErrorCodeSuccess || rosterId == nil) {
+        
+        [self onErrorWithOperationId:CREATE_ROSTER errorCode:errorCode errorParameter:nil];
+        return;
+    }
+    
+    self.state |= CREATE_ROSTER_DONE;
+    self.rosterId = rosterId;
+    [self onOperation];
+}
+
+- (void)onSetRosterPublicKey:(TLBaseServiceErrorCode)errorCode {
+    DDLogVerbose(@"%@ onSetRosterPublicKey: %d", LOG_TAG, errorCode);
+    
+    if (errorCode != TLBaseServiceErrorCodeSuccess) {
+        
+        [self onErrorWithOperationId:ADD_ROSTER_KEY errorCode:errorCode errorParameter:nil];
+        return;
+    }
+    
+    self.state |= ADD_ROSTER_KEY_DONE;
+    [self onOperation];
+}
+
+- (void)onAddMember:(TLBaseServiceErrorCode)errorCode {
+    DDLogVerbose(@"%@ onAddMember: %d", LOG_TAG, errorCode);
+    
+    if (errorCode != TLBaseServiceErrorCodeSuccess) {
+        
+        [self onErrorWithOperationId:ADD_ROSTER_MEMBER errorCode:errorCode errorParameter:nil];
+        return;
+    }
+    
+    self.state |= ADD_ROSTER_MEMBER_DONE;
     [self onOperation];
 }
 

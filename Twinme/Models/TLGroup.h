@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2018-2024 twinlife SA.
+ *  Copyright (c) 2018-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -11,6 +11,9 @@
 #import "TLCapabilities.h"
 #import "TLTwinmeRepositoryObject.h"
 
+#define TL_MAX_GROUP_MEMBERS @"maxGroupMembers"
+#define TL_REFRESH_TIME      @"refreshTime"
+
 //
 // Interface: TLGroup
 //
@@ -19,6 +22,7 @@
 @class TLObject;
 @class TLTwincodeOutbound;
 @class TLGroupMember;
+@class TLRosterId;
 
 @interface TLGroup : TLTwinmeOriginatorObject
 
@@ -42,6 +46,8 @@
 @property BOOL isDeleted;
 
 + (nonnull NSUUID *)SCHEMA_ID;
+
++ (nonnull NSUUID *)LEGACY_SCHEMA_ID;
 
 + (nonnull id<TLRepositoryObjectFactory>)FACTORY;
 
@@ -69,5 +75,17 @@
 - (nullable TLTwincodeOutbound *)groupTwincodeOutbound;
 
 - (BOOL)updatePeerName:(nonnull TLTwincodeOutbound *)peerTwincodeOutbound oldName:(nonnull NSString *)oldName;
+
+/// Get the secure roster ID associated with the group. For a legacy group, there is no secure roster ID.
+- (nullable TLRosterId *)secureRosterId;
+
+/// Get the maximum number of group members allowed for this group.
+- (int)maxGroupMembers;
+
+/// Check if we must refresh the secure roster associated with the group by getting the list of members to the server.
+- (BOOL)needMemberRefresh;
+
+/// Record the timestamp when we refreshed the secure roster.
+- (void)markMemberRefreshedWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext;
 
 @end

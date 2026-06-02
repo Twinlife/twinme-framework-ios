@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2015-2025 twinlife SA.
+ *  Copyright (c) 2015-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -131,7 +131,7 @@ static const int DELETE_OLD_IMAGE_DONE = 1 << 11;
     return self;
 }
 
-- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId contact:(nonnull TLContact *)contact identityName:(nonnull NSString *)identityName identityAvatar:(nonnull UIImage *)identityAvatar identityLargeAvatar:(nullable UIImage *)identityLargeAvatar description:(nullable NSString *)description capabilities:(nullable TLCapabilities*)capabilities {
+- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId contact:(nonnull TLContact *)contact identityName:(nonnull NSString *)identityName identityAvatar:(nullable UIImage *)identityAvatar identityLargeAvatar:(nullable UIImage *)identityLargeAvatar description:(nullable NSString *)description capabilities:(nullable TLCapabilities*)capabilities {
     DDLogVerbose(@"%@ initWithTwinmeContext: %@ requestId: %lld contact: %@ contactAvatar: %@ identityName:%@ identityAvatar:%@ description: %@ capabilities: %@", LOG_TAG, twinmeContext, requestId, contact, identityName, identityAvatar, identityLargeAvatar, description, capabilities);
     
     self = [super initWithTwinmeContext:twinmeContext requestId:requestId timeout:DEFAULT_TIMEOUT];

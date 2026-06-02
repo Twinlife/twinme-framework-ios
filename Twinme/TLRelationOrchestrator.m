@@ -146,10 +146,10 @@ static const int ddLogLevel = DDLogLevelWarning;
     });
 }
 
-- (void)bindAccountMigrationWithRequestId:(int64_t)requestId invocationId:(nonnull NSUUID *)invocationId accountMigration:(nonnull TLAccountMigration *)accountMigration peerTwincodeOutboundId:(nonnull NSUUID *)peerTwincodeOutboundId {
-    DDLogVerbose(@"%@ bindAccountMigrationWithRequestId: %lld invocationId: %@ accountMigration: %@ peerTwincodeOutboundId: %@", LOG_TAG, requestId, invocationId.UUIDString, accountMigration, peerTwincodeOutboundId.UUIDString);
+- (void)bindAccountMigrationWithInvocation:(nonnull TLPairInviteInvocation *)invocation accountMigration:(nonnull TLAccountMigration *)accountMigration {
+    DDLogVerbose(@"%@ bindAccountMigrationWithInvocation: %@ accountMigration: %@", LOG_TAG, invocation, accountMigration);
     
-    TLBindAccountMigrationExecutor *executor = [[TLBindAccountMigrationExecutor alloc] initWithTwinmeContext:self.twinmeContext requestId:requestId invocationId:invocationId accountMigration:accountMigration peerTwincodeOutboundId:peerTwincodeOutboundId];
+    TLBindAccountMigrationExecutor *executor = [[TLBindAccountMigrationExecutor alloc] initWithTwinmeContext:self.twinmeContext invocation:invocation accountMigration:accountMigration];
     
     dispatch_async(self.twinlife.twinlifeQueue, ^{
         [executor start];
@@ -273,7 +273,7 @@ static const int ddLogLevel = DDLogLevelWarning;
             
             if ([invocation class] == [TLPairInviteInvocation class]) {
                 TLPairInviteInvocation *pairBindInvocation = (TLPairInviteInvocation *)invocation;
-                [self bindAccountMigrationWithRequestId:TLBaseService.DEFAULT_REQUEST_ID invocationId:pairBindInvocation.uuid accountMigration:accountMigration peerTwincodeOutboundId:pairBindInvocation.twincodeOutbound.uuid];
+                [self bindAccountMigrationWithInvocation:pairBindInvocation accountMigration:accountMigration];
             } else if ([invocation class] == [TLPairUnbindInvocation class]) {
                 [self.twinmeContext deleteAccountMigrationWithAccountMigration:accountMigration withBlock:^(TLBaseServiceErrorCode errorCode, NSUUID * _Nullable uuid) {
                     [self.twinmeContext acknowledgeInvocationWithInvocationId:invocation.uuid errorCode:TLBaseServiceErrorCodeSuccess];

@@ -49,6 +49,9 @@
 #import <Twinlife/TLTwincodeOutboundService.h>
 #import <Twinlife/TLAttributeNameValue.h>
 #import <Twinlife/TLTwinlifeContext.h>
+#import <Twinlife/TLGroupProtocol.h>
+#import <Twinlife/TLConversationService.h>
+#import "TLRefreshRosterExecutor.h"
 
 #import "TLGroup.h"
 #import "TLGroupMember.h"
@@ -56,9 +59,11 @@
 #import "TLSpace.h"
 #import "TLCapabilities.h"
 #import "TLSettings+Private.h"
+#import "TLTwinmeContextImpl.h"
 
-#define TL_GROUP_SCHEMA_ID [[NSUUID alloc] initWithUUIDString:@"a70f964c-7147-4825-afe2-d14da222f181"]
+// #define TL_GROUP_SCHEMA_ID [[NSUUID alloc] initWithUUIDString:@"a70f964c-7147-4825-afe2-d14da222f181"]
 #define TL_GROUP_SCHEMA_VERSION 1
+#define TL_REFRESH_DELAY        (24*3600*1000)
 
 #if 0
 static const int ddLogLevel = DDLogLevelVerbose;
@@ -100,15 +105,20 @@ static const int ddLogLevel = DDLogLevelWarning;
 
 static TLGroupFactory *factory;
 
-+ (NSUUID *)SCHEMA_ID {
++ (nonnull NSUUID *)SCHEMA_ID {
     
-    return TL_GROUP_SCHEMA_ID;
+    return [TLGroupProtocol ROSTER_SCHEMA_ID];
+}
+
++ (nonnull NSUUID *)LEGACY_SCHEMA_ID {
+    
+    return [TLGroupProtocol LEGACY_SCHEMA_ID];
 }
 
 + (nonnull id<TLRepositoryObjectFactory>)FACTORY {
 
     if (!factory) {
-        factory = [[TLGroupFactory alloc] initWithSchemaId:TL_GROUP_SCHEMA_ID schemaVersion:TL_GROUP_SCHEMA_VERSION ownerFactory:[TLSpace FACTORY] twincodeUsage:TL_REPOSITORY_OBJECT_FACTORY_USE_ALL];
+        factory = [[TLGroupFactory alloc] initWithSchemaId:[TLGroupProtocol ROSTER_SCHEMA_ID] schemaVersion:TL_GROUP_SCHEMA_VERSION ownerFactory:[TLSpace FACTORY] twincodeUsage:TL_REPOSITORY_OBJECT_FACTORY_USE_ALL];
     }
     return factory;
 }
@@ -343,6 +353,35 @@ static TLGroupFactory *factory;
     return YES;
 }
 
+- (nullable TLRosterId *)secureRosterId {
+    
+    @synchronized (self) {
+        return [TLGroupProtocol getSecureRosterIdWithTwincode:self.groupTwincodeOutbound];
+    }
+}
+
+- (int)maxGroupMembers {
+    
+    return (int)[self getNumberWithName:TL_MAX_GROUP_MEMBERS defaultValue:[TLConversationService MAX_GROUP_MEMBERS]];
+}
+
+- (BOOL)needMemberRefresh {
+
+    if ([self secureRosterId] == nil) {
+        return NO;
+    }
+
+    int64_t now = [[NSDate date] timeIntervalSince1970] * 1000;
+    int64_t lastRefresh = [self getNumberWithName:TL_REFRESH_TIME defaultValue:0];
+    return lastRefresh + TL_REFRESH_DELAY < now;
+}
+
+- (void)markMemberRefreshedWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext {
+    int64_t now = [[NSDate date] timeIntervalSince1970] * 1000;
+
+    [self setNumberWithName:TL_REFRESH_TIME value:now twinmeContext:twinmeContext];
+}
+
 - (BOOL)checkInvariants {
 
     return true;
@@ -351,7 +390,7 @@ static TLGroupFactory *factory;
 - (NSString *)description {
     
     NSMutableString* string = [NSMutableString stringWithCapacity:1024];
-    [string appendFormat:@"Group[%@", self.identifier];
+    [string appendFormat:@"Group[%@ %@", self.identifier, self.uuid];
 #if defined(DEBUG) && DEBUG == 1
     [string appendFormat:@" name=%@ groupPublicName=%@", self.name, self.groupPublicName];
 #endif
@@ -393,7 +432,7 @@ static TLGroupFactory *factory;
 - (nonnull id<TLRepositoryObject>)importObjectWithId:(nonnull TLDatabaseIdentifier *)identifier importService:(nonnull id<TLRepositoryImportService>)importService uuid:(nonnull NSUUID *)uuid key:(nullable NSUUID *)key creationDate:(int64_t)creationDate attributes:(nullable NSArray<TLAttributeNameValue *> *)attributes {
 
     NSString *objectName = nil, *objectDescription = nil;
-    NSUUID *twincodeOutboundId = nil, *twincodeFactoryId = nil, *groupTwincodeOutboundId, *spaceId = nil;
+    NSUUID *twincodeOutboundId = nil, *twincodeInboundId = key, *twincodeFactoryId = nil, *groupTwincodeOutboundId, *spaceId = nil;
     for (TLAttributeNameValue *attribute in attributes) {
         NSString *name = attribute.name;
         if ([name isEqualToString:@"name"] && [attribute isKindOfClass:[TLAttributeNameStringValue class]]) {
@@ -412,25 +451,105 @@ static TLGroupFactory *factory;
         } else if ([name isEqualToString:@"spaceId"] && [attribute isKindOfClass:[TLAttributeNameStringValue class]]) {
             NSString *value = (NSString *) [(TLAttributeNameStringValue *)attribute value];
             spaceId = [[NSUUID alloc] initWithUUIDString:value];
+        } else if ([name isEqualToString:@"twincodeInboundId"] && [attribute isKindOfClass:[TLAttributeNameStringValue class]]) {
+            NSString *value = (NSString *) [(TLAttributeNameStringValue *)attribute value];
+            twincodeInboundId = [[NSUUID alloc] initWithUUIDString:value];
         }
     }
 
     // 6 attributes: name, description, twincodeFactoryId, twincodeOutboundId, groupTwincodeOutboundId
     // spaceId are mapped to repository columns and they are dropped.
     TLGroup *group = [[TLGroup alloc] initWithIdentifier:identifier uuid:uuid creationDate:creationDate name:objectName description:objectDescription attributes:attributes modificationDate:creationDate];
-    [importService importWithObject:group twincodeFactoryId:twincodeFactoryId twincodeInboundId:key twincodeOutboundId:twincodeOutboundId peerTwincodeOutboundId:groupTwincodeOutboundId ownerId:spaceId];
+    [importService importWithObject:group twincodeFactoryId:twincodeFactoryId twincodeInboundId:twincodeInboundId twincodeOutboundId:twincodeOutboundId peerTwincodeOutboundId:groupTwincodeOutboundId ownerId:spaceId];
     return group;
 }
 
 - (void)syncObjectWithTwinlifeContext:(nonnull TLTwinlifeContext *)twinlifeContext object:(nonnull id<TLRepositoryObject>)object withBlock:(nonnull void (^)(TLBaseServiceErrorCode status, _Nullable id<TLRepositoryObject>))block{
-    //NOOP, not included in backup
+    DDLogVerbose(@"%@ syncObjectWithTwinlifeContext:%@ object:%@", LOG_TAG, twinlifeContext, object);
+    
+    if (![object isKindOfClass:TLGroup.class]) {
+        DDLogError(@"%@ object is not a TLGroup: %@", LOG_TAG, object);
+        block(TLBaseServiceErrorCodeBadRequest, object);
+        return;
+    }
+    
+    TLGroup *group = (TLGroup *)object;
+
+    if (![twinlifeContext isKindOfClass:TLTwinmeContext.class]) {
+        DDLogError(@"%@ twinlifeContext is not a TLTwinmeContext: %@", LOG_TAG, twinlifeContext);
+        block(TLBaseServiceErrorCodeLibraryError, object);
+        return;
+    }
+    
+    TLTwinmeContext *twinmeContext = (TLTwinmeContext *)twinlifeContext;
+    
+    TLTwincodeOutbound *groupTwincode = group.groupTwincodeOutbound;
+    
+    if (!groupTwincode) {
+        DDLogError(@"%@ Group has no twincode outbound: %@", LOG_TAG, group);
+        block(TLBaseServiceErrorCodeBadRequest, object);
+        return;
+    }
+    
+    id<TLGroupConversation> groupConversation = [twinmeContext.getConversationService createGroupConversationWithSubject:group owner:group.groupTwincodeOutbound.isOwner];
+    
+    if (!groupConversation) {
+        DDLogError(@"%@ Conversation could not be created for group: %@", LOG_TAG, group);
+        block(TLBaseServiceErrorCodeLibraryError, object);
+        return;
+
+    }
+        
+    void (^refreshGroupAfterTwincodeUpdate)(TLBaseServiceErrorCode, TLTwincodeOutbound *) = ^(TLBaseServiceErrorCode errorCode, TLTwincodeOutbound * _Nullable twincodeOutbound) {
+        
+        if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) {
+            DDLogError(@"%@ Group's Twincode not found, deleting from local database : %@", LOG_TAG, group);
+            [twinmeContext deleteGroupWithRequestId:-1L group:group];
+            block(TLBaseServiceErrorCodeItemNotFound, group);
+            return;
+        } else if (errorCode != TLBaseServiceErrorCodeSuccess) {
+            DDLogError(@"%@ Error updating twincode: %d for group : %@", LOG_TAG, errorCode, group);
+            block(errorCode, group);
+            return;
+        }
+        
+        TLRefreshRosterExecutor *refreshRosterExecutor = [[TLRefreshRosterExecutor alloc] initWithTwinmeContext:twinmeContext group:group withBlock:^(TLBaseServiceErrorCode refreshStatus) {
+            DDLogVerbose(@"%@ Refresh roster result for group: %@: %d", LOG_TAG, group, refreshStatus);
+            block(refreshStatus, group);
+        }];
+        
+        dispatch_async(twinmeContext.twinlife.twinlifeQueue, ^{
+            [refreshRosterExecutor start];
+        });
+    };
+    
+    if (groupTwincode.isOwner) {
+        [twinmeContext.getTwincodeOutboundService updateTwincodeWithTwincode:groupTwincode attributes:[groupTwincode getAttributes] deleteAttributeNames:nil withBlock:refreshGroupAfterTwincodeUpdate];
+    } else {
+        [twinmeContext.getTwincodeOutboundService refreshTwincodeWithTwincode:groupTwincode withBlock:^(TLBaseServiceErrorCode errorCode, NSMutableArray<TLAttributeNameValue *> * _Nullable previousAttributes) {
+            refreshGroupAfterTwincodeUpdate(errorCode, groupTwincode);
+        }];
+    }
 }
 
 - (void)deleteObjectWithTwinlifeContext:(nonnull TLTwinlifeContext *)twinlifeContext object:(nonnull id<TLRepositoryObject>)object withBlock:(nonnull void (^)(TLBaseServiceErrorCode status, _Nullable id<TLRepositoryObject>))block{
-    //NOOP, not included in backup
+    DDLogVerbose(@"%@ deleteObjectWithTwinlifeContext:%@ object:%@ withBlock:%@", LOG_TAG, twinlifeContext, object, block);
+    
+    if (![object isKindOfClass:TLGroup.class]) {
+        DDLogError(@"%@ object: %@ is not a Group, this should not happen", LOG_TAG, object);
+        return;
+    }
+    
+    if (![twinlifeContext isKindOfClass:TLTwinmeContext.class]) {
+        DDLogError(@"%@ twinlifeContext: %@ is not a TLTwinmeContext, this should not happen", LOG_TAG, twinlifeContext);
+        return;
+    }
+    
+    TLGroup *group = (TLGroup *)object;
+    TLTwinmeContext *twinmeContext = (TLTwinmeContext *)twinlifeContext;
+    
+    [twinmeContext deleteGroupWithRequestId:-1L group:group];
 }
-
-
 
 @end
 

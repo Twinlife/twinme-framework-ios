@@ -100,10 +100,13 @@
 
 #import "TLCreateInvitationCodeExecutor.h"
 #import "TLGetInvitationCodeExecutor.h"
+#import "TLUpgradeGroupsExecutor.h"
 
 #import "TLGetObjectAction.h"
+#import "TLGetNotificationAction.h"
 #import "TLRelationOrchestrator.h"
 #import "TLConferenceOrchestrator.h"
+#import "TLSecureRosterOrchestrator.h"
 
 #define TWINME_VERSION @TWINME_FRAMEWORK_VERSION
 
@@ -189,9 +192,10 @@ static const BOOL ENABLE_REPORT_LOCATION = NO;
 @property BOOL getSpacesDone;
 @property BOOL hasProfiles;
 @property BOOL hasSpaces;
-@property BOOL enableCaches;
-@property BOOL enableReports;
-@property BOOL enableSpaces;
+@property (readonly) BOOL enableCaches;
+@property (readonly) BOOL enableReports;
+@property (readonly) BOOL enableSpaces;
+@property (readonly) BOOL enableSetup;
 @property NSTimeInterval refreshBadgeDelay;
 @property TLSpace *currentSpace;
 @property TLProfile *currentProfile;
@@ -216,6 +220,7 @@ static const BOOL ENABLE_REPORT_LOCATION = NO;
 @property (nonatomic, readonly, nonnull) TLTwinmeContextNotificationServiceDelegate *notificationServiceDelegate;
 @property (nonatomic, readonly, nonnull) TLRelationOrchestrator *relationOrchestrator;
 @property (nonatomic, readonly, nonnull) TLConferenceOrchestrator *conferenceOrchestrator;
+@property (nonatomic, readonly, nonnull) TLSecureRosterOrchestrator *secureRosterOrchestrator;
 
 - (void)onPushDescriptorWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor;
 
@@ -223,7 +228,7 @@ static const BOOL ENABLE_REPORT_LOCATION = NO;
 
 - (void)onUpdateDescriptorWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor updateType:(TLConversationServiceUpdateType)updateType;
 
-- (void)onUpdateAnnotationWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor annotatingUser:(nonnull TLTwincodeOutbound *)annotatingUser;
+- (void)onUpdateAnnotationWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor annotatingUser:(nonnull TLTwincodeOutbound *)annotatingUser annotations:(nonnull NSSet<TLDescriptorAnnotation *> *)annotations;
 
 - (void)onIncomingPeerConnectionWithPeerConnectionId:(NSUUID *)peerConnectionId peerId:(NSString *)peerId offer:(nonnull TLOffer *)offer;
 
@@ -371,10 +376,10 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     [self.twinmeContext onUpdateDescriptorWithConversation:conversation descriptor:descriptor updateType:updateType];
 }
 
-- (void)onUpdateAnnotationWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor annotatingUser:(nonnull TLTwincodeOutbound *)annotatingUser {
-    DDLogVerbose(@"%@ onUpdateAnnotationWithConversation: %@ objectDescriptor: %@ annotatingUser: %@", LOG_TAG, conversation, descriptor, annotatingUser);
+- (void)onUpdateAnnotationWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor annotatingUser:(nonnull TLTwincodeOutbound *)annotatingUser annotations:(nonnull NSSet<TLDescriptorAnnotation *> *)annotations {
+    DDLogVerbose(@"%@ onUpdateAnnotationWithConversation: %@ objectDescriptor: %@ annotatingUser: %@ annotations: %@", LOG_TAG, conversation, descriptor, annotatingUser, annotations);
 
-    [self.twinmeContext onUpdateAnnotationWithConversation:conversation descriptor:descriptor annotatingUser:annotatingUser];
+    [self.twinmeContext onUpdateAnnotationWithConversation:conversation descriptor:descriptor annotatingUser:annotatingUser annotations:annotations];
 }
 
 - (void)onLeaveGroupWithRequestId:(int64_t)requestId group:(id <TLGroupConversation>)group memberId:(NSUUID *)memberId {
@@ -575,6 +580,7 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
         _enableInvocations = configuration.enableInvocations;
         _enableReports = configuration.enableReports;
         _enableSpaces = configuration.enableSpaces;
+        _enableSetup = configuration.enableSetup;
         _refreshBadgeDelay = configuration.refreshBadgeDelay;
         _defaultSpaceConfig = [TLUUIDConfigIdentifier defineWithName:DEFAULT_SPACE_ID uuid:@"D7E5E971-2813-4418-AD23-D9DE2E1D085F"];
         _defaultSettingsConfig = [TLUUIDConfigIdentifier defineWithName:DEFAULT_SETTINGS_ID uuid:@"f80f7791-15a7-4944-b743-99a84eba6fba"];
@@ -585,6 +591,7 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
         _notificationServiceDelegate = [[TLTwinmeContextNotificationServiceDelegate alloc] initWithTwinmeContext:self];
         _relationOrchestrator = [[TLRelationOrchestrator alloc] initWithTwinmeContext:self];
         _conferenceOrchestrator = [[TLConferenceOrchestrator alloc] initWithTwinmeContext:self];
+        _secureRosterOrchestrator = [[TLSecureRosterOrchestrator alloc] initWithTwinmeContext:self];
 
         _pendingActions = [[TLQueue alloc] initWithComparator:^NSComparisonResult(id<NSObject> obj1, id<NSObject> obj2) {
             TLTwinmeAction *action1 = (TLTwinmeAction *)obj1;
@@ -2341,12 +2348,20 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     });
 }
 
-- (void)pushGeolocationWithRequestId:(int64_t)requestId conversation:(nonnull id<TLConversation>)conversation sendTo:(nullable NSUUID *)sendTo replyTo:(nullable TLDescriptorId *)replyTo longitude:(double)longitude latitude:(double)latitude altitude:(double)altitude mapLongitudeDelta:(double)mapLongitudeDelta mapLatitudeDelta:(double)mapLatitudeDelta localMapPath:(nullable NSString *)localMapPath expireTimeout:(int64_t)expireTimeout {
+- (void)pushGeolocationWithRequestId:(int64_t)requestId conversation:(nonnull id<TLConversation>)conversation sendTo:(nullable NSUUID *)sendTo replyTo:(nullable TLDescriptorId *)replyTo longitude:(double)longitude latitude:(double)latitude altitude:(double)altitude mapLongitudeDelta:(double)mapLongitudeDelta mapLatitudeDelta:(double)mapLatitudeDelta localMapPath:(nullable NSString *)localMapPath expireTimeout:(int64_t)expireTimeout copyAllowed:(BOOL)copyAllowed {
     
     dispatch_async([self.twinlife twinlifeQueue], ^{
-        [[self getConversationService] pushGeolocationWithRequestId:requestId conversation:conversation sendTo:sendTo replyTo:replyTo longitude:longitude latitude:latitude altitude:altitude mapLongitudeDelta:mapLongitudeDelta mapLatitudeDelta:mapLatitudeDelta localMapPath:localMapPath expireTimeout:expireTimeout];
+        [[self getConversationService] pushGeolocationWithRequestId:requestId conversation:conversation sendTo:sendTo replyTo:replyTo longitude:longitude latitude:latitude altitude:altitude mapLongitudeDelta:mapLongitudeDelta mapLatitudeDelta:mapLatitudeDelta localMapPath:localMapPath expireTimeout:expireTimeout copyAllowed:copyAllowed];
     });
 }
+
+- (void)pushPollWithRequestId:(int64_t)requestId conversation:(nonnull id<TLConversation>)conversation multipleChoicesAllowed:(BOOL)multipleChoicesAllowed question:(nonnull NSString *)question choices:(nonnull NSArray<TLChoice *> *)choices copyAllowed:(BOOL)copyAllowed expiration:(int64_t)expiration {
+    
+    dispatch_async([self.twinlife twinlifeQueue], ^{
+        [self.getConversationService pushPollWithRequestId:requestId conversation:conversation multipleChoicesAllowed:multipleChoicesAllowed question:question choices:choices expireTimeout:expiration copyAllowed:copyAllowed];
+    });
+}
+
 
 - (void)saveGeolocationMapWithRequestId:(int64_t)requestId conversation:(nonnull id<TLConversation>)conversation descriptorId:(nonnull TLDescriptorId *)descriptorId path:(nonnull NSString *)path {
     
@@ -2542,13 +2557,8 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
 - (void)getNotificationWithNotificationId:(nonnull NSUUID *)notificationId withBlock:(nonnull void (^)(TLBaseServiceErrorCode status, TLNotification *notification))block {
     
     dispatch_async([self.twinlife twinlifeQueue], ^{
-        TLNotificationService *notificationService = [self getNotificationService];
-        TLNotification *notification = [notificationService getNotificationWithNotificationId:notificationId];
-        if (notification) {
-            block(TLBaseServiceErrorCodeSuccess, notification);
-        } else {
-            block(TLBaseServiceErrorCodeItemNotFound, nil);
-        }
+        TLGetNotificationAction *action = [[TLGetNotificationAction alloc] initWithTwinmeContext:self notificationId:notificationId withBlock:block];
+        [action start];
     });
 }
 
@@ -2562,7 +2572,7 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     });
 }
 
-- (nullable TLNotification *)createNotificationWithType:(TLNotificationType)type notificationId:(nullable NSUUID *)notificationId subject:(nonnull id<TLRepositoryObject>)subject descriptorId:(nullable TLDescriptorId *)descriptorId annotatingUser:(nullable TLTwincodeOutbound *)annotatingUser {
+- (nullable TLNotification *)createNotificationWithType:(TLNotificationType)type notificationId:(nullable NSUUID *)notificationId subject:(nonnull id<TLRepositoryObject>)subject descriptorId:(nullable TLDescriptorId *)descriptorId annotatingUser:(nullable TLTwincodeOutbound *)annotatingUser annotation:(nullable TLDescriptorAnnotation *)annotation {
     DDLogVerbose(@"%@ createNotificationWithType: %d notificationId: %@ subject: %@ descriptorId: %@ annotatingUser: %@", LOG_TAG, type, notificationId, subject, descriptorId, annotatingUser);
     
     TLNotificationService *notificationService = [self getNotificationService];
@@ -2570,7 +2580,7 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
         return nil;
     }
     
-    TLNotification *notification = [notificationService createNotificationWithType:type notificationId:notificationId subject:subject descriptorId:descriptorId annotatingUser:annotatingUser];
+    TLNotification *notification = [notificationService createNotificationWithType:type notificationId:notificationId subject:subject descriptorId:descriptorId annotatingUser:annotatingUser annotation:annotation];
     if (notification) {
         for (id delegate in self.delegates) {
             if ([delegate respondsToSelector:@selector(onAddNotificationWithNotification:)]) {
@@ -2669,6 +2679,21 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     
     @synchronized (self) {
         self.notificationRefreshJob = nil;
+    }
+    
+    [self refreshNotificationsWithStats:[[self.twinlife getNotificationService] getNotificationStats]];
+}
+
+- (void)immediateRefreshNotifications {
+    DDLogVerbose(@"%@ immediateRefreshNotifications", LOG_TAG);
+    
+    TLJobId *jobId;
+    @synchronized (self) {
+        jobId = self.notificationRefreshJob;
+        self.notificationRefreshJob = nil;
+    }
+    if (jobId) {
+        [jobId cancel];
     }
     
     [self refreshNotificationsWithStats:[[self.twinlife getNotificationService] getNotificationStats]];
@@ -2851,15 +2876,16 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     [[self getConversationService] addDelegate:self.conversationServiceDelegate];
     [[self getPeerConnectionService] addDelegate:self.peerConnectionServiceDelegate];
     [[self getNotificationService] addDelegate:self.notificationServiceDelegate];
-
+    
     [[self getConversationService] acceptPushTwincodeWithSchemaId:[TLInvitation SCHEMA_ID]];
     TLRepositoryService* repositoryService = [self getRepositoryService];
-
+    
     BOOL hasProfiles = [repositoryService hasObjectsWithSchemaId:[TLProfile SCHEMA_ID]];
     BOOL hasSpaces = [repositoryService hasObjectsWithSchemaId:[TLSpace SCHEMA_ID]];
     
     [self.relationOrchestrator onTwinlifeReady];
     [self.conferenceOrchestrator onTwinlifeReady];
+    [self.secureRosterOrchestrator onTwinlifeReady];
     
     // Update the status at the same time.
     @synchronized (self) {
@@ -2880,6 +2906,14 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     
     // Trigger the onTwinlifeReady on registered services at the end after knowing if we have spaces and profiles.
     [super onTwinlifeReady];
+
+    // If the group secure roster migration is necessary execute it.  This step can be repeated
+    // until the upgrade groups executor finishes.  For iOS, this step must be executed only by the application
+    // and not by the share extension nor the notification service extension.
+    if (self.enableSetup && [self.twinlife needMigrationWithTag:[TLTwinlife GROUP_SECURE_ROSTER_MIGRATION]]) {
+        TLUpgradeGroupsExecutor *upgradeGroupsExecutor = [[TLUpgradeGroupsExecutor alloc] initWithTwinmeContext:self requestId:[self newRequestId]];
+        [upgradeGroupsExecutor start];
+    }
 }
 
 - (void)onTwinlifeOnline {
@@ -3171,7 +3205,7 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
         } else {
             [[self getPeerConnectionService] terminatePeerConnectionWithPeerConnectionId:peerConnectionId terminateReason:TLPeerConnectionServiceTerminateReasonBusy];
             TLNotificationType notificationType = offer.video ? TLNotificationTypeMissedVideoCall : TLNotificationTypeMissedAudioCall;
-            [self createNotificationWithType:notificationType notificationId:[NSUUID alloc] subject:originator descriptorId:nil annotatingUser:nil];
+            [self createNotificationWithType:notificationType notificationId:[NSUUID alloc] subject:originator descriptorId:nil annotatingUser:nil annotation:nil];
         }
         
     } else {
@@ -3370,7 +3404,7 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
                 break;
         }
         if (addNotification) {
-            [self createNotificationWithType:notificationType notificationId:[NSUUID alloc] subject:originator descriptorId:descriptor.descriptorId annotatingUser:nil];
+            [self createNotificationWithType:notificationType notificationId:[NSUUID alloc] subject:originator descriptorId:descriptor.descriptorId annotatingUser:nil annotation:nil];
         }
     }
 }
@@ -3478,13 +3512,13 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
                 break;
         }
         if (addNotification) {
-            [self createNotificationWithType:notificationType notificationId:[NSUUID alloc] subject:originator descriptorId:descriptor.descriptorId annotatingUser:nil];
+            [self createNotificationWithType:notificationType notificationId:[NSUUID alloc] subject:originator descriptorId:descriptor.descriptorId annotatingUser:nil annotation:nil];
         }
     }
 }
 
-- (void)onUpdateAnnotationWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor annotatingUser:(nonnull TLTwincodeOutbound *)annotatingUser {
-    DDLogVerbose(@"%@ onUpdateAnnotationWithConversation: %@ descriptor: %@ annotatingUser: %@", LOG_TAG, conversation, descriptor, annotatingUser);
+- (void)onUpdateAnnotationWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor annotatingUser:(nonnull TLTwincodeOutbound *)annotatingUser annotations:(nonnull NSSet<TLDescriptorAnnotation *> *)annotations {
+    DDLogVerbose(@"%@ onUpdateAnnotationWithConversation: %@ descriptor: %@ annotatingUser: %@ annotations: %@", LOG_TAG, conversation, descriptor, annotatingUser, annotations);
     
     if (!self.inBackground) {
         @synchronized(self) {
@@ -3497,15 +3531,15 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     id<TLRepositoryObject> subject = conversation.subject;
     if ([conversation isGroup] || ![annotatingUser.uuid isEqual:conversation.peerTwincodeOutboundId]) {
         [self getGroupMemberWithOwner:(id<TLOriginator>)subject memberTwincodeId:annotatingUser.uuid withBlock:^(TLBaseServiceErrorCode errorCode, TLGroupMember *groupMember) {
-            [self onUpdateAnnotationWithConversation:conversation descriptor:descriptor annotatingUser:annotatingUser errorCode:errorCode receiver:groupMember];
+            [self onUpdateAnnotationWithConversation:conversation descriptor:descriptor annotatingUser:annotatingUser errorCode:errorCode receiver:groupMember annotations:annotations];
         }];
     } else {
-        [self onUpdateAnnotationWithConversation:conversation descriptor:descriptor annotatingUser:annotatingUser errorCode:TLBaseServiceErrorCodeSuccess receiver:subject];
+        [self onUpdateAnnotationWithConversation:conversation descriptor:descriptor annotatingUser:annotatingUser errorCode:TLBaseServiceErrorCodeSuccess receiver:subject annotations:annotations];
     }
 }
 
-- (void)onUpdateAnnotationWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor annotatingUser:(nonnull TLTwincodeOutbound *)annotatingUser errorCode:(TLBaseServiceErrorCode)errorCode receiver:(id)receiver {
-    DDLogVerbose(@"%@ onUpdateAnnotationWithConversation: %@ descriptor: %@ annotatingUser: %@ errorCode: %d receiver: %@", LOG_TAG, conversation, descriptor, annotatingUser, errorCode, receiver);
+- (void)onUpdateAnnotationWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor annotatingUser:(nonnull TLTwincodeOutbound *)annotatingUser errorCode:(TLBaseServiceErrorCode)errorCode receiver:(id)receiver annotations:(nonnull NSSet<TLDescriptorAnnotation *> *)annotations {
+    DDLogVerbose(@"%@ onUpdateAnnotationWithConversation: %@ descriptor: %@ annotatingUser: %@ errorCode: %d receiver: %@ annotations: %@", LOG_TAG, conversation, descriptor, annotatingUser, errorCode, receiver, annotations);
     
     if (errorCode != TLBaseServiceErrorCodeSuccess || !receiver) {
         return;
@@ -3527,9 +3561,11 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     }
     
     if ([self isVisible:originator]) {
-        [self.notificationCenter onUpdateAnnotationWithContact:originator conversationId:[conversation uuid] descriptor:descriptor annotatingUser:annotatingUser];
+        [self.notificationCenter onUpdateAnnotationsWithContact:originator conversationId:[conversation uuid] descriptor:descriptor annotatingUser:annotatingUser annotations:annotations];
     } else {
-        [self createNotificationWithType:TLNotificationTypeUpdatedAnnotation notificationId:[NSUUID alloc] subject:originator descriptorId:descriptor.descriptorId annotatingUser:annotatingUser];
+        for (TLDescriptorAnnotation *annotation in annotations) {
+            [self createNotificationWithType:TLNotificationTypeUpdatedAnnotation notificationId:[NSUUID alloc] subject:originator descriptorId:descriptor.descriptorId annotatingUser:annotatingUser annotation:annotation];
+        }
     }
 }
 

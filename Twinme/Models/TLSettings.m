@@ -150,7 +150,7 @@
     NSNumberFormatter *formatter = [[NSNumberFormatter alloc] init];
     formatter.numberStyle = NSNumberFormatterDecimalStyle;
     NSNumber *num = [formatter numberFromString:value];
-    if (!num) {
+    if (num == nil) {
         return defaultValue;
     }
     return num.longLongValue;

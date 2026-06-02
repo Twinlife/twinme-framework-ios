@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2018-2025 twinlife SA.
+ *  Copyright (c) 2018-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -16,6 +16,7 @@
 #import <Twinlife/TLTwincodeFactoryService.h>
 #import <Twinlife/TLImageService.h>
 #import <Twinlife/TLNotificationService.h>
+#import <Twinlife/TLSecureRosterService.h>
 
 #import "TLAbstractTwinmeExecutor.h"
 #import "TLDeleteGroupExecutor.h"
@@ -33,11 +34,13 @@ static const int ddLogLevel = DDLogLevelWarning;
 // Executor and delegates are running in the twinlife serial queue provided by the twinlife library
 // Executor and delegates are retained between start() and stop() calls
 //
-// version: 1.6
+// version: 1.7
 //
 
 static const int DELETE_GROUP_TWINCODE = 1 << (TL_DELETE_OBJECT_LAST_STATE_BIT + 1);
 static const int DELETE_GROUP_TWINCODE_DONE = 1 << (TL_DELETE_OBJECT_LAST_STATE_BIT + 2);
+static const int DELETE_GROUP_ROSTER = (1 << (TL_DELETE_OBJECT_LAST_STATE_BIT + 3));
+static const int DELETE_GROUP_ROSTER_DONE = (1 << (TL_DELETE_OBJECT_LAST_STATE_BIT + 4));
 
 //
 // Interface(): TLDeleteGroupExecutor
@@ -46,10 +49,13 @@ static const int DELETE_GROUP_TWINCODE_DONE = 1 << (TL_DELETE_OBJECT_LAST_STATE_
 @interface TLDeleteGroupExecutor()
 
 @property (nonatomic, readonly, nonnull) NSUUID *groupTwincodeFactoryId;
+@property (nonatomic, readonly, nullable) TLRosterId *rosterId;
 
 - (void)onTwinlifeOnline;
 
 - (void)onOperation;
+
+- (void)onDeleteSecureRoster:(TLBaseServiceErrorCode)errorCode;
 
 - (void)onDeleteGroupTwincode:(nullable NSUUID *)twincodeFactoryId errorCode:(TLBaseServiceErrorCode)errorCode;
 
@@ -72,6 +78,7 @@ static const int DELETE_GROUP_TWINCODE_DONE = 1 << (TL_DELETE_OBJECT_LAST_STATE_
     self = [super initWithTwinmeContext:twinmeContext requestId:requestId object:group invocationId:nil timeout:timeout];
     if (self) {
         _groupTwincodeFactoryId = group.groupTwincodeFactoryId;
+        _rosterId = _groupTwincodeFactoryId ? [group secureRosterId] : nil;
     }
     return self;
 }
@@ -82,6 +89,9 @@ static const int DELETE_GROUP_TWINCODE_DONE = 1 << (TL_DELETE_OBJECT_LAST_STATE_
     DDLogVerbose(@"%@ onTwinlifeOnline", LOG_TAG);
     
     if (self.restarted) {
+        if ((self.state & DELETE_GROUP_ROSTER) != 0 && (self.state & DELETE_GROUP_ROSTER_DONE) == 0) {
+            self.state &= ~DELETE_GROUP_ROSTER;
+        }
         if ((self.state & DELETE_GROUP_TWINCODE) != 0 && (self.state & DELETE_GROUP_TWINCODE_DONE) == 0) {
             self.state &= ~DELETE_GROUP_TWINCODE;
         }
@@ -102,6 +112,19 @@ static const int DELETE_GROUP_TWINCODE_DONE = 1 << (TL_DELETE_OBJECT_LAST_STATE_
         return;
     }
     
+    if (self.rosterId) {
+        if ((self.state & DELETE_GROUP_ROSTER) == 0) {
+            self.state |= DELETE_GROUP_ROSTER;
+            [[self.twinmeContext getSecureRosterService] deleteRosterWithRosterId:self.rosterId complete:^(TLBaseServiceErrorCode errorCode) {
+                [self onDeleteSecureRoster:errorCode];
+            }];
+            return;
+        }
+        if ((self.state & DELETE_GROUP_ROSTER_DONE) == 0) {
+            return;
+        }
+    }
+
     //
     // Step 1: delete the group twincode if we are the owner.
     //
@@ -123,6 +146,19 @@ static const int DELETE_GROUP_TWINCODE_DONE = 1 << (TL_DELETE_OBJECT_LAST_STATE_
     }
 
     [super onOperation];
+}
+
+- (void)onDeleteSecureRoster:(TLBaseServiceErrorCode)errorCode {
+    DDLogVerbose(@"%@ onDeleteSecureRoster: %d", LOG_TAG, errorCode);
+    
+    if (errorCode != TLBaseServiceErrorCodeSuccess) {
+        
+        [self onErrorWithOperationId:DELETE_GROUP_ROSTER errorCode:errorCode errorParameter:nil];
+        return;
+    }
+
+    self.state |= DELETE_GROUP_ROSTER_DONE;
+    [self onOperation];
 }
 
 - (void)onDeleteGroupTwincode:(nullable NSUUID *)twincodeFactoryId errorCode:(TLBaseServiceErrorCode)errorCode {
@@ -149,6 +185,11 @@ static const int DELETE_GROUP_TWINCODE_DONE = 1 << (TL_DELETE_OBJECT_LAST_STATE_
 
             case DELETE_GROUP_TWINCODE:
                 self.state |= DELETE_GROUP_TWINCODE_DONE;
+                [self onOperation];
+                return;
+
+            case DELETE_GROUP_ROSTER:
+                self.state |= DELETE_GROUP_ROSTER_DONE;
                 [self onOperation];
                 return;
 
