@@ -47,6 +47,9 @@
 + (nonnull NSString *)VERSION;
 
 @property (readonly, nonnull) TLIntegerConfigIdentifier *lastReportDate;
+@property volatile BOOL inBackground;
+@property (nullable) NSUUID *activeConversationId;
+@property (readonly, nonnull) TLTwinmeApplication *twinmeApplication;
 
 + (BOOL)ENABLE_REPORT_LOCATION;
 
@@ -125,4 +128,6 @@
 - (void)onCreateInvitationWithCodeWithRequestId:(int64_t)requestId invitation:(nonnull TLInvitation *)invitationCode;
 
 - (void)onGetInvitationCodeWithRequestId:(int64_t)requestId twincodeOutbound:(nonnull TLTwincodeOutbound *)twincodeOutbound publicKey:(nullable NSString *)publicKey;
+
+- (void)evictGroupMemberWithId:(nonnull NSUUID *)groupMemberId;
 @end

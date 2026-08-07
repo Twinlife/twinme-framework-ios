@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2019-2025 twinlife SA.
+ *  Copyright (c) 2019-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -30,7 +30,7 @@ static const int ddLogLevel = DDLogLevelWarning;
 // Executor and delegates are running in the twinlife serial queue provided by the twinlife library
 // Executor and delegates are retained between start() and stop() calls
 //
-// version: 1.3
+// version: 1.4
 //
 
 static const int REPORT_CONTACT_STATS = 1 << 0;
@@ -47,7 +47,7 @@ static const int REPORT_SEND_DONE = 1 << 6;
 #define DEVICE_REPORT @"iosDeviceReport"
 #define SERVICE_REPORT @"serviceReport"
 #define LOCATION_REPORT @"locationReport"
-#define REPOSITORY_REPORT_VERSION @"4:"
+#define REPOSITORY_REPORT_VERSION @"5:"
 #define DEVICE_REPORT_VERSION @"1:"
 #define SERVICE_REPORT_VERSION @"2:"
 #define LOCATION_REPORT_VERSION @"1:"
@@ -284,7 +284,9 @@ static const TLRepositoryServiceStatType CONTACT_SEND_REPORT[] = {
     TLRepositoryServiceStatTypeNbFileSent,
     TLRepositoryServiceStatTypeNbAudioSent,
     TLRepositoryServiceStatTypeNbGeolocationSent,
-    TLRepositoryServiceStatTypeNbTwincodeSent
+    TLRepositoryServiceStatTypeNbTwincodeSent,
+    TLRepositoryServiceStatTypeNbPollSent,
+    TLRepositoryServiceStatTypeNbContactShareSent
 };
 static const int CONTACT_SEND_REPORT_COUNT = sizeof(CONTACT_SEND_REPORT) / sizeof(CONTACT_SEND_REPORT[0]);
 
@@ -295,7 +297,9 @@ static const TLRepositoryServiceStatType CONTACT_RECEIVE_REPORT[] = {
     TLRepositoryServiceStatTypeNbFileReceived,
     TLRepositoryServiceStatTypeNbAudioReceived,
     TLRepositoryServiceStatTypeNbGeolocationReceived,
-    TLRepositoryServiceStatTypeNbTwincodeReceived
+    TLRepositoryServiceStatTypeNbTwincodeReceived,
+    TLRepositoryServiceStatTypeNbPollReceived,
+    TLRepositoryServiceStatTypeNbContactShareReceived
 };
 static const int CONTACT_RECEIVE_REPORT_COUNT = sizeof(CONTACT_RECEIVE_REPORT) / sizeof(CONTACT_RECEIVE_REPORT[0]);
 
@@ -328,7 +332,9 @@ static const TLRepositoryServiceStatType GROUP_SEND_REPORT[] = {
     TLRepositoryServiceStatTypeNbFileSent,
     TLRepositoryServiceStatTypeNbAudioSent,
     TLRepositoryServiceStatTypeNbGeolocationSent,
-    TLRepositoryServiceStatTypeNbTwincodeSent
+    TLRepositoryServiceStatTypeNbTwincodeSent,
+    TLRepositoryServiceStatTypeNbPollSent,
+    TLRepositoryServiceStatTypeNbContactShareSent
 };
 static const int GROUP_SEND_REPORT_COUNT = sizeof(GROUP_SEND_REPORT) / sizeof(GROUP_SEND_REPORT[0]);
 
@@ -339,7 +345,9 @@ static const TLRepositoryServiceStatType GROUP_RECEIVE_REPORT[] = {
     TLRepositoryServiceStatTypeNbFileReceived,
     TLRepositoryServiceStatTypeNbAudioReceived,
     TLRepositoryServiceStatTypeNbGeolocationReceived,
-    TLRepositoryServiceStatTypeNbTwincodeReceived
+    TLRepositoryServiceStatTypeNbTwincodeReceived,
+    TLRepositoryServiceStatTypeNbPollReceived,
+    TLRepositoryServiceStatTypeNbContactShareReceived,
 };
 static const int GROUP_RECEIVE_REPORT_COUNT = sizeof(GROUP_RECEIVE_REPORT) / sizeof(GROUP_RECEIVE_REPORT[0]);
 

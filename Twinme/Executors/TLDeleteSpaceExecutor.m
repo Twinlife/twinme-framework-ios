@@ -399,7 +399,7 @@ static const int DELETE_SPACE_DONE = 1 << 23;
             [self.toDeleteInvitations addObject:invitation.uuid];
             
             DDLogVerbose(@"%@ deleteInvitationWithRequestId: %lld invitation: %@", LOG_TAG, requestId, invitation);
-            TLDeleteInvitationExecutor *deleteInvitationExecutor = [[TLDeleteInvitationExecutor alloc] initWithTwinmeContext:self.twinmeContext requestId:requestId invitation:invitation timeout:DBL_MAX];
+            TLDeleteInvitationExecutor *deleteInvitationExecutor = [[TLDeleteInvitationExecutor alloc] initWithTwinmeContext:self.twinmeContext requestId:requestId invitation:invitation timeout:DBL_MAX keepDescriptor:NO];
             [deleteInvitationExecutor start];
         }
     }

@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2015-2025 twinlife SA.
+ *  Copyright (c) 2015-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -18,8 +18,10 @@
 #import <Twinlife/TLTwincodeOutboundService.h>
 #import <Twinlife/TLImageService.h>
 #import <Twinlife/TLFilter.h>
+#import <Twinlife/TLConversationService.h>
 
 #import "TLCreateContactPhase2Executor.h"
+#import "TLDeleteInvitationExecutor.h"
 #import "TLTwinmeContextImpl.h"
 #import "TLTwinmeAttributes.h"
 #import "TLProfile.h"
@@ -46,10 +48,11 @@ static const int COPY_IMAGE = 1 << 4;
 static const int COPY_IMAGE_DONE = 1 << 5;
 static const int CREATE_TWINCODE = 1 << 6;
 static const int CREATE_TWINCODE_DONE = 1 << 7;
-static const int CREATE_CONTACT_OBJECT = 1 << 10;
-static const int CREATE_CONTACT_OBJECT_DONE = 1 << 11;
-static const int INVOKE_TWINCODE_OUTBOUND = 1 << 12;
-static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 13;
+static const int CREATE_CONTACT_OBJECT = 1 << 8;
+static const int CREATE_CONTACT_OBJECT_DONE = 1 << 9;
+static const int INVOKE_TWINCODE_OUTBOUND = 1 << 10;
+static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 11;
+static const int UPDATE_INVITATION = 1 << 12;
 static const int DELETE_INVITATION = 1 << 14;
 static const int DELETE_INVITATION_DONE = 1 << 15;
 static const int GET_PEER_IMAGE = 1 << 16;
@@ -73,6 +76,7 @@ static const int GET_PEER_IMAGE_DONE = 1 << 17;
 @property (nonatomic, nullable) TLTwincodeOutbound *identityTwincodeOutbound;
 @property (nonatomic, nullable) TLContact *contact;
 @property (nonatomic) BOOL unbindContact;
+@property (nonatomic) BOOL keepDescriptor;
 
 - (void)onTwinlifeOnline;
 
@@ -114,6 +118,7 @@ static const int GET_PEER_IMAGE_DONE = 1 << 17;
         _identityAvatarId = profile.avatarId;
         _identityTwincodeOutbound = profile.twincodeOutbound;
         _unbindContact = NO;
+        _keepDescriptor = NO;
         
         TL_ASSERT_NOT_NULL(twinmeContext, _invocationId, [TLExecutorAssertPoint PARAMETER], [TLAssertValue initWithNumber:1], nil);
         TL_ASSERT_NOT_NULL(twinmeContext, _peerTwincodeOutbound, [TLExecutorAssertPoint PARAMETER], [TLAssertValue initWithNumber:2], nil);
@@ -135,6 +140,7 @@ static const int GET_PEER_IMAGE_DONE = 1 << 17;
         _identityTwincodeOutbound = invitation.twincodeOutbound;
         _peerTwincodeOutbound = invocation.twincodeOutbound;
         _unbindContact = NO;
+        _keepDescriptor = NO;
         
         TL_ASSERT_NOT_NULL(twinmeContext, _invocationId, [TLExecutorAssertPoint PARAMETER], [TLAssertValue initWithNumber:3], nil);
         TL_ASSERT_NOT_NULL(twinmeContext, _peerTwincodeOutbound, [TLExecutorAssertPoint PARAMETER], [TLAssertValue initWithNumber:4], nil);
@@ -340,19 +346,37 @@ static const int GET_PEER_IMAGE_DONE = 1 << 17;
     if ((self.state & INVOKE_TWINCODE_OUTBOUND_DONE) == 0) {
         return;
     }
-    
-    //
-    // Step 8: delete the invitation object because we don't need it anymore.
-    //
-    
+
     if (self.invitation) {
+        //
+        // Step 8a: if the invitation is associated with a ContactShareDescriptor,
+        // update the status to indicate that the contact has accepted the relation.
+        //
+        if ((self.state & UPDATE_INVITATION) == 0) {
+            self.state |= UPDATE_INVITATION;
+
+            if (self.invitation.descriptorId) {
+                TLDescriptor *descriptor = [[self.twinmeContext getConversationService] getDescriptorWithDescriptorId:self.invitation.descriptorId];
+                if (descriptor && [descriptor isKindOfClass:[TLContactShareDescriptor class]]) {
+                    TLContactShareDescriptor *contactShareDescriptor = (TLContactShareDescriptor *)descriptor;
+                    
+                    [self.twinmeContext.getConversationService updateContactShareDescriptorWithDescriptor:contactShareDescriptor status:TLInvitationDescriptorStatusTypeJoined];
+                    self.keepDescriptor = YES;
+                }
+            }
+        }
+
+        //
+        // Step 8b: delete the invitation object because we don't need it anymore.
+        //
         if ((self.state & DELETE_INVITATION) == 0) {
             self.state |= DELETE_INVITATION;
             
             int64_t requestId = [self newOperation:DELETE_INVITATION];
             DDLogVerbose(@"%@ deleteInvitationWithRequestId: %lld invitation: %@", LOG_TAG, requestId, self.invitation);
-            
-            [self.twinmeContext deleteInvitationWithRequestId:requestId invitation:self.invitation];
+
+            TLDeleteInvitationExecutor *deleteInvitationExecutor = [[TLDeleteInvitationExecutor alloc] initWithTwinmeContext:self.twinmeContext requestId:requestId invitation:self.invitation timeout:DEFAULT_TIMEOUT keepDescriptor:self.keepDescriptor];
+            [deleteInvitationExecutor start];
             return;
         }
         if ((self.state & DELETE_INVITATION_DONE) == 0) {

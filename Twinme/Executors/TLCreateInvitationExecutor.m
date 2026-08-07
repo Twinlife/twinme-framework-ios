@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2019-2025 twinlife SA.
+ *  Copyright (c) 2019-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -64,6 +64,7 @@ static const int UPDATE_INVITATION_OBJECT_DONE = 1 << 11;
 @property (nonatomic, readonly, nullable) TLContact *contact;
 @property (nonatomic, readonly, nullable) NSUUID *groupId;
 @property (nonatomic, readonly, nullable) NSUUID *sendTo;
+@property (nonatomic, readonly, nullable) TLDescriptorId *contactShareDescriptorId;
 @property (nonatomic, nullable) TLGroup *group;
 @property (nonatomic, nullable) TLTwincodeFactory *invitationTwincode;
 @property (nonatomic, nullable) NSString *identityName;
@@ -204,6 +205,30 @@ static const int UPDATE_INVITATION_OBJECT_DONE = 1 << 11;
 
 }
 
+- (nonnull instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId space:(nonnull TLSpace *)space contactShareDescriptorId:(nonnull TLDescriptorId *)contactShareDescriptorId {
+    DDLogVerbose(@"%@ initWithTwinmeContext:: %@ requestId: %lld space: %@ contactShareDescriptorId: %@", LOG_TAG, twinmeContext, requestId, space, contactShareDescriptorId);
+    
+    self = [super initWithTwinmeContext:twinmeContext requestId:requestId timeout:DEFAULT_TIMEOUT];
+
+    if (self) {
+        _space = space;
+        _contact = nil;
+        _sendTo = nil;
+        _group = nil;
+        _groupId = nil;
+        _contactShareDescriptorId = contactShareDescriptorId;
+
+        TLProfile *profile = space.profile;
+        _identityName = profile.name;
+        _identityAvatarId = profile.avatarId;
+        _identityTwincodeOutbound = profile.twincodeOutbound;
+
+        _conversationServiceDelegate = [[TLCreateInvitationExecutorConversationServiceDelegate alloc] initWithExecutor:self];
+    }
+    return self;
+
+}
+
 #pragma mark - Private methods
 
 - (void)onTwinlifeReady {
@@ -305,6 +330,7 @@ static const int UPDATE_INVITATION_OBJECT_DONE = 1 << 11;
             invitation.groupMemberTwincodeOutboundId = self.sendTo;
             invitation.groupId = self.groupId;
             invitation.space = self.space;
+            invitation.descriptorId = self.contactShareDescriptorId;
             [invitation setTwincodeFactory:self.invitationTwincode];
         } withBlock:^(TLBaseServiceErrorCode errorCode, id<TLRepositoryObject> object) {
             [self onCreateObject:object errorCode:errorCode];

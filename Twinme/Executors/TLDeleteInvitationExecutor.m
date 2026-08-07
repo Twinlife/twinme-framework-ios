@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2019-2023 twinlife SA.
+ *  Copyright (c) 2019-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -51,6 +51,7 @@ static const int DELETE_INVITATION_DESCRIPTOR_DONE = 1 << (TL_DELETE_OBJECT_LAST
 @property (nonatomic, readonly, nonnull) TLTwincodeInbound *twincodeInbound;
 @property (nonatomic, readonly, nonnull) TLImageId *invitationAvatarId;
 @property (nonatomic, readonly, nonnull) TLDescriptorId *descriptorId;
+@property (nonatomic, readonly) BOOL keepDescriptor;
 
 @property (nonatomic, readonly, nonnull) TLDeleteInvitationExecutorConversationServiceDelegate *conversationServiceDelegate;
 
@@ -126,8 +127,8 @@ static const int DELETE_INVITATION_DESCRIPTOR_DONE = 1 << (TL_DELETE_OBJECT_LAST
 
 @implementation TLDeleteInvitationExecutor
 
-- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId invitation:(nonnull TLInvitation *)invitation timeout:(NSTimeInterval)timeout {
-    DDLogVerbose(@"%@ initWithTwinmeContext: %@ requestId: %lld invitation: %@", LOG_TAG, twinmeContext, requestId, invitation);
+- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId invitation:(nonnull TLInvitation *)invitation timeout:(NSTimeInterval)timeout keepDescriptor:(BOOL)keepDescriptor {
+    DDLogVerbose(@"%@ initWithTwinmeContext: %@ requestId: %lld invitation: %@ keepDescriptor: %d", LOG_TAG, twinmeContext, requestId, invitation, keepDescriptor);
     
     self = [super initWithTwinmeContext:twinmeContext requestId:requestId object:invitation invocationId:nil timeout:timeout];
     
@@ -137,6 +138,7 @@ static const int DELETE_INVITATION_DESCRIPTOR_DONE = 1 << (TL_DELETE_OBJECT_LAST
         _twincodeOutbound = [invitation twincodeOutbound];
         _invitationAvatarId = [invitation avatarId];
         _descriptorId = [invitation descriptorId];
+        _keepDescriptor = keepDescriptor;
 
         _conversationServiceDelegate = [[TLDeleteInvitationExecutorConversationServiceDelegate alloc] initWithExecutor:self];
     }
@@ -162,8 +164,7 @@ static const int DELETE_INVITATION_DESCRIPTOR_DONE = 1 << (TL_DELETE_OBJECT_LAST
     //
     // Step 3: delete the invitation descriptor.
     //
-
-    if (self.descriptorId) {
+    if (self.descriptorId && !self.keepDescriptor) {
     
         if ((self.state & DELETE_INVITATION_DESCRIPTOR) == 0) {
             self.state |= DELETE_INVITATION_DESCRIPTOR;

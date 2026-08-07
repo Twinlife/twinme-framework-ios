@@ -22,6 +22,12 @@ typedef enum {
     TLTwinmeApplicationFeatureGroupCall
 } TLTwinmeApplicationFeature;
 
+typedef NS_ENUM(NSUInteger, ShareInvitationMode) {
+    ShareInvitationModeNever = 0,
+    ShareInvitationModeAsk = 1,
+    ShareInvitationModeAutomatic = 2
+};
+
 @interface TLTwinmeApplication : NSObject
 
 @property (readonly) BOOL isRunning;
@@ -39,5 +45,13 @@ typedef enum {
 
 /// Get the connection status
 - (TLConnectionStatus)connectionStatus;
+
+//
+// Share Invitation Mode
+//
+
+- (ShareInvitationMode)shareInvitationMode;
+
+- (void)setShareInvitationModeWithMode:(ShareInvitationMode)shareInvitationMode;
 
 @end

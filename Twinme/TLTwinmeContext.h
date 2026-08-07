@@ -246,6 +246,8 @@
 
 - (void)createInvitationWithRequestId:(int64_t)requestId contact:(nonnull TLContact *)contact sendTo:(nonnull NSUUID *)sendTo;
 
+- (void)createInvitationWithRequestId:(int64_t)requestId space:(nonnull TLSpace *)space contactShareDescriptorId:(nonnull TLDescriptorId *)contactShareDescriptorId;
+
 - (void)getInvitationWithInvitationId:(nonnull NSUUID *)invitationId withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLInvitation * _Nullable invitation))block;
 
 - (void)deleteInvitationWithRequestId:(int64_t)requestId invitation:(nonnull TLInvitation *)invitation;
@@ -368,6 +370,12 @@
 - (void)pushGeolocationWithRequestId:(int64_t)requestId conversation:(nonnull id<TLConversation>)conversation sendTo:(nullable NSUUID *)sendTo replyTo:(nullable TLDescriptorId *)replyTo longitude:(double)longitude latitude:(double)latitude altitude:(double)altitude mapLongitudeDelta:(double)mapLongitudeDelta mapLatitudeDelta:(double)mapLatitudeDelta localMapPath:(nullable NSString *)localMapPath expireTimeout:(int64_t)expireTimeout copyAllowed:(BOOL)copyAllowed;
 
 - (void)pushPollWithRequestId:(int64_t)requestId conversation:(nonnull id<TLConversation>)conversation multipleChoicesAllowed:(BOOL)multipleChoicesAllowed question:(nonnull NSString *)question choices:(nonnull NSArray<TLChoice *> *)choices copyAllowed:(BOOL)copyAllowed expiration:(int64_t)expiration;
+
+- (void)pushContactShareWithRequestId:(int64_t)requestId conversation:(nonnull id<TLConversation>)conversation name:(nonnull NSString *)name avatar:(nonnull NSData *)avatar contactId:(nonnull NSUUID *)contactId expiration:(int64_t)expiration;
+
+- (void)answerContactShareWithConversation:(nonnull id<TLConversation>)conversation contactShareDescriptor:(nonnull TLContactShareDescriptor *)contactShareDescriptor space:(nonnull TLSpace *)space answer:(TLInvitationDescriptorStatusType)answer autoAnswer:(BOOL)autoAnswer;
+
+- (void)getContactShareAvatarWithDescriptor:(nonnull TLContactShareDescriptor *)descriptor withBlock:(nonnull void(^)(UIImage * _Nullable avatar))block;
 
 - (void)saveGeolocationMapWithRequestId:(int64_t)requestId conversation:(nonnull id<TLConversation>)conversation descriptorId:(nonnull TLDescriptorId *)descriptorId path:(nonnull NSString *)path;
 

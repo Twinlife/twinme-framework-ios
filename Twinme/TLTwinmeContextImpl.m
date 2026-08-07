@@ -90,6 +90,7 @@
 #import "TLDeleteAccountMigrationExecutor.h"
 #import "TLRebindContactExecutor.h"
 #import "TLListMembersExecutor.h"
+#import "TLAnswerContactShareExecutor.h"
 
 #import "TLTwinmeAction.h"
 #import "TLCallReceiver.h"
@@ -107,6 +108,7 @@
 #import "TLRelationOrchestrator.h"
 #import "TLConferenceOrchestrator.h"
 #import "TLSecureRosterOrchestrator.h"
+#import "TLConversationOrchestrator.h"
 
 #define TWINME_VERSION @TWINME_FRAMEWORK_VERSION
 
@@ -174,16 +176,13 @@ static const BOOL ENABLE_REPORT_LOCATION = NO;
 // Interface: TLTwinmeContext ()
 //
 
-@class TLTwinmeContextConversationServiceDelegate;
 @class TLTwinmeContextPeerConnectionServiceDelegate;
 @class TLTwinmeContextNotificationServiceDelegate;
 
 @interface TLTwinmeContext ()<TLJob>
 
-@property (readonly, nonnull) TLTwinmeApplication *twinmeApplication;
 @property (readonly, nonnull) TLNotificationRefreshHandler *notificationRefresh;
 @property (readonly, nonnull) TLTwinmeActionTimeoutHandler *actionTimeout;
-@property volatile BOOL inBackground;
 @property NSMutableDictionary<NSUUID *, TLSpace *> *spaces;
 @property (readonly, nonnull) NSMutableDictionary<NSString *, TLExecutor*> *executors;
 @property TLSpaceSettings *defaultCreateSpaceSettings;
@@ -200,7 +199,6 @@ static const BOOL ENABLE_REPORT_LOCATION = NO;
 @property TLSpace *currentSpace;
 @property TLProfile *currentProfile;
 @property NSMutableDictionary<NSUUID *, TLGroupMember *> *groupMembers;
-@property NSUUID *activeConversationId;
 @property TLNotificationServiceNotificationStat *visibleNotificationStats;
 @property int64_t reportRequestId;
 @property (nonatomic, readonly, nonnull) TLQueue *pendingActions;
@@ -215,28 +213,15 @@ static const BOOL ENABLE_REPORT_LOCATION = NO;
 @property (readonly, nonnull) TLUUIDConfigIdentifier *defaultSpaceConfig;
 @property (readonly, nonnull) TLUUIDConfigIdentifier *defaultSettingsConfig;
 
-@property (nonatomic, readonly, nonnull) TLTwinmeContextConversationServiceDelegate *conversationServiceDelegate;
 @property (nonatomic, readonly, nonnull) TLTwinmeContextPeerConnectionServiceDelegate *peerConnectionServiceDelegate;
 @property (nonatomic, readonly, nonnull) TLTwinmeContextNotificationServiceDelegate *notificationServiceDelegate;
 @property (nonatomic, readonly, nonnull) TLRelationOrchestrator *relationOrchestrator;
 @property (nonatomic, readonly, nonnull) TLConferenceOrchestrator *conferenceOrchestrator;
 @property (nonatomic, readonly, nonnull) TLSecureRosterOrchestrator *secureRosterOrchestrator;
+@property (nonatomic, readonly, nonnull) TLConversationOrchestrator *conversationOrchestrator;
 
-- (void)onPushDescriptorWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor;
-
-- (void)onPopDescriptorWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor;
-
-- (void)onUpdateDescriptorWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor updateType:(TLConversationServiceUpdateType)updateType;
-
-- (void)onUpdateAnnotationWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor annotatingUser:(nonnull TLTwincodeOutbound *)annotatingUser annotations:(nonnull NSSet<TLDescriptorAnnotation *> *)annotations;
 
 - (void)onIncomingPeerConnectionWithPeerConnectionId:(NSUUID *)peerConnectionId peerId:(NSString *)peerId offer:(nonnull TLOffer *)offer;
-
-- (void)onLeaveGroupWithGroup:(id <TLGroupConversation>)group memberId:(NSUUID *)memberId;
-
-- (void)onRevokedWithConversation:(nonnull id <TLConversation>)conversation;
-
-- (void)onSignatureInfoWithConversation:(nonnull id<TLConversation>)conversation signedTwincode:(nonnull TLTwincodeOutbound *)signedTwincode;
 
 - (void)refreshNotifications;
 
@@ -320,85 +305,6 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     DDLogVerbose(@"%@ runJob", LOG_TAG);
     
     [self.twinmeContext runJobActionTimeout];
-}
-
-@end
-
-#pragma mark - ConversationService delegate
-
-//
-// Interface: TLTwinmeContextConversationServiceDelegate
-//
-
-@interface TLTwinmeContextConversationServiceDelegate:NSObject <TLConversationServiceDelegate>
-
-@property (weak) TLTwinmeContext *twinmeContext;
-
-- (instancetype)initWithTwinmeContext:(TLTwinmeContext *)twinmeContext;
-
-@end
-
-//
-// Implementation: TLTwinmeContextConversationServiceDelegate
-//
-
-#undef LOG_TAG
-#define LOG_TAG @"TLTwinmeContextConversationServiceDelegate"
-
-@implementation TLTwinmeContextConversationServiceDelegate
-
-- (instancetype)initWithTwinmeContext:(TLTwinmeContext *)twinmeContext {
-    DDLogVerbose(@"%@ initWithTwinmeContext: %@", LOG_TAG, twinmeContext);
-    
-    self = [super init];
-    
-    if (self) {
-        _twinmeContext = twinmeContext;
-    }
-    return self;
-}
-
-- (void)onPushDescriptorRequestId:(int64_t)requestId conversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor {
-    DDLogVerbose(@"%@ onPushDescriptorRequestId: %lld conversation: %@ objectDescriptor: %@", LOG_TAG, requestId, conversation, descriptor);
-    
-    [self.twinmeContext onPushDescriptorWithConversation:conversation descriptor:descriptor];
-}
-
-- (void)onPopDescriptorWithRequestId:(int64_t)requestId conversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor {
-    DDLogVerbose(@"%@ onPopDescriptorWithRequestId: %lld conversation: %@ objectDescriptor: %@", LOG_TAG, requestId, conversation, descriptor);
-    
-    [self.twinmeContext onPopDescriptorWithConversation:conversation descriptor:descriptor];
-}
-
-- (void)onUpdateDescriptorWithRequestId:(int64_t)requestId conversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor updateType:(TLConversationServiceUpdateType)updateType {
-    DDLogVerbose(@"%@ onUpdateDescriptorWithRequestId: %lld conversation: %@ objectDescriptor: %@ updateType: %u", LOG_TAG, requestId, conversation, descriptor, updateType);
-    
-    [self.twinmeContext onUpdateDescriptorWithConversation:conversation descriptor:descriptor updateType:updateType];
-}
-
-- (void)onUpdateAnnotationWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor annotatingUser:(nonnull TLTwincodeOutbound *)annotatingUser annotations:(nonnull NSSet<TLDescriptorAnnotation *> *)annotations {
-    DDLogVerbose(@"%@ onUpdateAnnotationWithConversation: %@ objectDescriptor: %@ annotatingUser: %@ annotations: %@", LOG_TAG, conversation, descriptor, annotatingUser, annotations);
-
-    [self.twinmeContext onUpdateAnnotationWithConversation:conversation descriptor:descriptor annotatingUser:annotatingUser annotations:annotations];
-}
-
-- (void)onLeaveGroupWithRequestId:(int64_t)requestId group:(id <TLGroupConversation>)group memberId:(NSUUID *)memberId {
-    DDLogVerbose(@"%@ onLeaveGroupWithRequestId: %lld group: %@ memberId: %@", LOG_TAG, requestId, group, memberId);
-    
-    [self.twinmeContext onLeaveGroupWithGroup:group memberId:memberId];
-}
-
-- (void)onRevokedWithConversation:(id <TLConversation>)conversation {
-    DDLogVerbose(@"%@ onRevokedWithConversation: %@", LOG_TAG, conversation);
-    
-    [self.twinmeContext onRevokedWithConversation:conversation];
-}
-
-- (void)onSignatureInfoWithConversation:(nonnull id<TLConversation>)conversation signedTwincode:(nonnull TLTwincodeOutbound *)signedTwincode {
-    DDLogVerbose(@"%@ onSignatureInfoWithConversation: %@ signedTwincode: %@", LOG_TAG, conversation, signedTwincode);
-    
-    [self.twinmeContext onSignatureInfoWithConversation:conversation signedTwincode:signedTwincode];
-
 }
 
 @end
@@ -586,13 +492,13 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
         _defaultSettingsConfig = [TLUUIDConfigIdentifier defineWithName:DEFAULT_SETTINGS_ID uuid:@"f80f7791-15a7-4944-b743-99a84eba6fba"];
         _lastReportDate = [TLIntegerConfigIdentifier defineWithName:LAST_REPORT_DATE_PREFERENCE uuid:@"9D8EB22F-14DE-4BC7-8C39-892F249724BE" defaultValue:0];
 
-        _conversationServiceDelegate = [[TLTwinmeContextConversationServiceDelegate alloc] initWithTwinmeContext:self];
         _peerConnectionServiceDelegate = [[TLTwinmeContextPeerConnectionServiceDelegate alloc] initWithTwinmeContext:self];
         _notificationServiceDelegate = [[TLTwinmeContextNotificationServiceDelegate alloc] initWithTwinmeContext:self];
         _relationOrchestrator = [[TLRelationOrchestrator alloc] initWithTwinmeContext:self];
         _conferenceOrchestrator = [[TLConferenceOrchestrator alloc] initWithTwinmeContext:self];
         _secureRosterOrchestrator = [[TLSecureRosterOrchestrator alloc] initWithTwinmeContext:self];
-
+        _conversationOrchestrator = [[TLConversationOrchestrator alloc] initWithTwinmeContext:self];
+        
         _pendingActions = [[TLQueue alloc] initWithComparator:^NSComparisonResult(id<NSObject> obj1, id<NSObject> obj2) {
             TLTwinmeAction *action1 = (TLTwinmeAction *)obj1;
             TLTwinmeAction *action2 = (TLTwinmeAction *)obj2;
@@ -1387,6 +1293,15 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     });
 }
 
+- (void)createInvitationWithRequestId:(int64_t)requestId space:(nonnull TLSpace *)space contactShareDescriptorId:(nonnull TLDescriptorId *)contactShareDescriptorId {
+    DDLogVerbose(@"%@ createInvitationWithRequestId: %lld space: %@ contactShareDescriptorId: %@", LOG_TAG, requestId, space, contactShareDescriptorId);
+    
+    TLCreateInvitationExecutor *createInvitationExecutor = [[TLCreateInvitationExecutor alloc] initWithTwinmeContext:self requestId:requestId space:space contactShareDescriptorId:contactShareDescriptorId];
+    dispatch_async([self.twinlife twinlifeQueue], ^{
+        [createInvitationExecutor start];
+    });
+}
+
 - (void)onCreateInvitationWithRequestId:(int64_t)requestId invitation:(TLInvitation *)invitation {
     DDLogVerbose(@"%@ onCreateInvitationWithRequestId: %lld invitation: %@", LOG_TAG, requestId, invitation);
     
@@ -1410,7 +1325,7 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
 - (void)deleteInvitationWithRequestId:(int64_t)requestId invitation:(TLInvitation *)invitation {
     DDLogVerbose(@"%@ deleteInvitationWithRequestId: %lld invitation: %@", LOG_TAG, requestId, invitation);
     
-    TLDeleteInvitationExecutor *deleteInvitationExecutor = [[TLDeleteInvitationExecutor alloc] initWithTwinmeContext:self requestId:requestId invitation:invitation timeout:DEFAULT_TIMEOUT];
+    TLDeleteInvitationExecutor *deleteInvitationExecutor = [[TLDeleteInvitationExecutor alloc] initWithTwinmeContext:self requestId:requestId invitation:invitation timeout:DEFAULT_TIMEOUT keepDescriptor:NO];
     dispatch_async([self.twinlife twinlifeQueue], ^{
         [deleteInvitationExecutor start];
     });
@@ -2300,7 +2215,7 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     for (TLNotification *notif in notifications) {
         TLNotification *notification = (TLNotification *)notif;
         
-        if (!notification.acknowledged && (notification.notificationType == TLNotificationTypeNewTextMessage || notification.notificationType == TLNotificationTypeNewImageMessage || notification.notificationType == TLNotificationTypeNewAudioMessage || notification.notificationType == TLNotificationTypeNewVideoMessage || notification.notificationType == TLNotificationTypeNewFileMessage || notification.notificationType == TLNotificationTypeNewGroupInvitation || notification.notificationType == TLNotificationTypeNewGroupJoined || notification.notificationType == TLNotificationTypeNewGeolocation || notification.notificationType == TLNotificationTypeResetConversation || notification.notificationType == TLNotificationTypeUpdatedAnnotation)) {
+        if (!notification.acknowledged && (notification.notificationType == TLNotificationTypeNewTextMessage || notification.notificationType == TLNotificationTypeNewImageMessage || notification.notificationType == TLNotificationTypeNewAudioMessage || notification.notificationType == TLNotificationTypeNewVideoMessage || notification.notificationType == TLNotificationTypeNewFileMessage || notification.notificationType == TLNotificationTypeNewGroupInvitation || notification.notificationType == TLNotificationTypeNewGroupJoined || notification.notificationType == TLNotificationTypeNewGeolocation || notification.notificationType == TLNotificationTypeResetConversation || notification.notificationType == TLNotificationTypeUpdatedAnnotation || notification.notificationType == TLNotificationTypeNewContactShare)) {
             
             [self acknowledgeNotificationWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] notification:notification];
         }
@@ -2362,6 +2277,31 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     });
 }
 
+
+- (void)pushContactShareWithRequestId:(int64_t)requestId conversation:(nonnull id<TLConversation>)conversation name:(nonnull NSString *)name avatar:(nonnull NSData *)avatar contactId:(nonnull NSUUID *)contactId expiration:(int64_t)expiration {
+    
+    dispatch_async([self.twinlife twinlifeQueue], ^{
+        [self.getConversationService pushContactShareWithRequestId:requestId conversation:conversation name:name avatar:avatar contactId:contactId expireTimeout:expiration];
+    });
+}
+
+- (void)answerContactShareWithConversation:(nonnull id<TLConversation>)conversation contactShareDescriptor:(nonnull TLContactShareDescriptor *)contactShareDescriptor space:(nonnull TLSpace *)space answer:(TLInvitationDescriptorStatusType)answer autoAnswer:(BOOL)autoAnswer {
+
+    TLAnswerContactShareExecutor *executor = [[TLAnswerContactShareExecutor alloc] initWithTwinmeContext:self conversation:conversation contactShareDescriptor:contactShareDescriptor space:space answer:answer autoAnswer:autoAnswer];
+    
+    dispatch_async([self.twinlife twinlifeQueue], ^{
+        [executor start];
+    });
+}
+
+- (void)getContactShareAvatarWithDescriptor:(nonnull TLContactShareDescriptor *)descriptor withBlock:(nonnull void(^)(UIImage * _Nullable avatar))block {
+
+    dispatch_async([self.twinlife twinlifeQueue], ^{
+        NSData *data = [descriptor loadAvatarData];
+        UIImage *image = [UIImage imageWithData:data];
+        block(image);
+    });
+}
 
 - (void)saveGeolocationMapWithRequestId:(int64_t)requestId conversation:(nonnull id<TLConversation>)conversation descriptorId:(nonnull TLDescriptorId *)descriptorId path:(nonnull NSString *)path {
     
@@ -2873,11 +2813,11 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
 - (void)onTwinlifeReady {
     DDLogVerbose(@"%@ onTwinlifeReady", LOG_TAG);
     
-    [[self getConversationService] addDelegate:self.conversationServiceDelegate];
     [[self getPeerConnectionService] addDelegate:self.peerConnectionServiceDelegate];
     [[self getNotificationService] addDelegate:self.notificationServiceDelegate];
     
     [[self getConversationService] acceptPushTwincodeWithSchemaId:[TLInvitation SCHEMA_ID]];
+    [[self getConversationService] acceptPushTwincodeWithSchemaId:[TLContactShareDescriptor CONTACT_SHARE_SCHEMA_ID]];
     TLRepositoryService* repositoryService = [self getRepositoryService];
     
     BOOL hasProfiles = [repositoryService hasObjectsWithSchemaId:[TLProfile SCHEMA_ID]];
@@ -2886,6 +2826,8 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     [self.relationOrchestrator onTwinlifeReady];
     [self.conferenceOrchestrator onTwinlifeReady];
     [self.secureRosterOrchestrator onTwinlifeReady];
+    [self.conversationOrchestrator onTwinlifeReady];
+
     
     // Update the status at the same time.
     @synchronized (self) {
@@ -2972,6 +2914,8 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
 - (void)onTwinlifeSuspend {
     DDLogVerbose(@"%@ onTwinlifeSuspend", LOG_TAG);
     
+    [super onTwinlifeSuspend];
+
     // Cleanup to force a fetch when one of these objects are required.
     // For the NotificationServiceExtension, we only load one object at a time
     // except for the spaces.  The application can keep the profile and spaces since they
@@ -3040,45 +2984,12 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     }
 }
 
-- (void)onLeaveGroupWithGroup:(id <TLGroupConversation>)group memberId:(NSUUID *)memberId {
-    DDLogVerbose(@"%@ onLeaveGroupWithGroup: %@ memberId: %@", LOG_TAG, group, memberId);
-    
-    // Remove the member's twincode from our local database.
-    [[self getTwincodeOutboundService] evictTwincode:memberId];
-    
-    // And make sure the group member cache is also cleared (in case we are re-invited in the same group).
+- (void)evictGroupMemberWithId:(nonnull NSUUID *)groupMemberId {
     @synchronized (self) {
-        [self.groupMembers removeObjectForKey:memberId];
+        [self.groupMembers removeObjectForKey:groupMemberId];
     }
 }
 
-- (void)onRevokedWithConversation:(id<TLConversation>)conversation {
-    DDLogVerbose(@"%@ onRevokedWithConversation: %@", LOG_TAG, conversation);
-    
-    id<TLRepositoryObject> subject = conversation.subject;
-    if ([subject isKindOfClass:[TLContact class]]) {
-        [self unbindContactWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] invocationId:nil contact:(TLContact *)subject];
-    }
-}
-
-- (void)onSignatureInfoWithConversation:(nonnull id<TLConversation>)conversation signedTwincode:(nonnull TLTwincodeOutbound *)signedTwincode {
-    DDLogVerbose(@"%@ onSignatureInfoWithConversation: %@ signedTwincode: %@", LOG_TAG, conversation, signedTwincode);
-    
-    id<TLRepositoryObject> subject = conversation.subject;
-    if ([subject isKindOfClass:[TLContact class]]) {
-        TLContact *contact = (TLContact *)subject;
-        
-        if (![contact.peerTwincodeOutboundId isEqual:signedTwincode.uuid] || !signedTwincode.isSigned) {
-            return;
-        }
-        
-        TLCapabilities *caps = [[TLCapabilities alloc] initWithCapabilities:contact.identityCapabilities.attributeValue];
-        
-        [caps setTrustedWithValue:signedTwincode.uuid];
-        
-        [self updateContactIdentityWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] contact:contact identityName:contact.identityName identityAvatar:nil identityLargeAvatar:nil description:contact.objectDescription capabilities:caps];
-    }
-}
 
 - (void)onIncomingPeerConnectionWithPeerConnectionId:(NSUUID *)peerConnectionId peerId:(NSString *)peerId offer:(nonnull TLOffer *)offer {
     DDLogVerbose(@"%@ onIncomingPeerConnectionWithPeerConnectionId: %@ peerId: %@ offer: %@", LOG_TAG, peerConnectionId, peerId, offer);
@@ -3213,361 +3124,6 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     }
 }
 
-- (void)onPushDescriptorWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor {
-    DDLogVerbose(@"%@ onPushDescriptorWithConversation: %@ descriptor: %@", LOG_TAG, conversation, descriptor);
-    
-    switch ([descriptor getType]) {
-        case TLDescriptorTypeObjectDescriptor:
-            [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbMessageSent];
-            break;
-            
-        case TLDescriptorTypeFileDescriptor:
-        case TLDescriptorTypeNamedFileDescriptor:
-            [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbFileSent];
-            break;
-            
-        case TLDescriptorTypeAudioDescriptor:
-            [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbAudioSent];
-            break;
-            
-        case TLDescriptorTypeImageDescriptor:
-            [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbImageSent];
-            break;
-            
-        case TLDescriptorTypeVideoDescriptor:
-            [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbVideoSent];
-            break;
-            
-        case TLDescriptorTypeGeolocationDescriptor:
-            [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbGeolocationSent];
-            if (ENABLE_REPORT_LOCATION) {
-                [TLLocationReport recordGeolocationWithDescriptor:(TLGeolocationDescriptor *)descriptor];
-            }
-            break;
-            
-        case TLDescriptorTypeTwincodeDescriptor:
-            [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbTwincodeSent];
-            break;
-            
-        case TLDescriptorTypeCallDescriptor: {
-            TLCallDescriptor *callDescriptor = (TLCallDescriptor *)descriptor;
-            
-            [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:[callDescriptor isVideo] ? TLRepositoryServiceStatTypeNbVideoCallSent : TLRepositoryServiceStatTypeNbAudioCallSent];
-            break;
-        }
-            
-        default:
-            break;
-    }
-}
-
-- (void)onPopDescriptorWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor {
-    DDLogVerbose(@"%@ onPopDescriptorWithConversation: %@ descriptor: %@", LOG_TAG, conversation, descriptor);
-    
-    switch ([descriptor getType]) {
-        case TLDescriptorTypeObjectDescriptor:
-            [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbMessageReceived];
-            break;
-            
-        case TLDescriptorTypeFileDescriptor:
-        case TLDescriptorTypeNamedFileDescriptor:
-            [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbFileReceived];
-            break;
-            
-        case TLDescriptorTypeAudioDescriptor:
-            [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbAudioReceived];
-            break;
-            
-        case TLDescriptorTypeImageDescriptor:
-            [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbImageReceived];
-            break;
-            
-        case TLDescriptorTypeVideoDescriptor:
-            [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbVideoReceived];
-            break;
-            
-        case TLDescriptorTypeGeolocationDescriptor:
-            [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbGeolocationReceived];
-            break;
-            
-        case TLDescriptorTypeTwincodeDescriptor:
-            [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbTwincodeReceived];
-            break;
-            
-        case TLDescriptorTypeCallDescriptor: {
-            TLCallDescriptor *callDescriptor = (TLCallDescriptor *)descriptor;
-            
-            [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:[callDescriptor isVideo] ? TLRepositoryServiceStatTypeNbVideoCallReceived : TLRepositoryServiceStatTypeNbAudioCallReceived];
-            
-            // When an incoming audio/video call is received, we don't need to proceed since it is handled specifically.
-            return;
-        }
-            
-        default:
-            break;
-    }
-    if (!self.inBackground) {
-        @synchronized(self) {
-            if ([conversation isConversationWithUUID:self.activeConversationId]) {
-                return;
-            }
-        }
-    }
-    
-    id<TLRepositoryObject> subject = conversation.subject;
-    TLDescriptorId *descriptorId = descriptor.descriptorId;
-    if ([conversation isGroup] || ![descriptorId.twincodeOutboundId isEqual:conversation.peerTwincodeOutboundId]) {
-        [self getGroupMemberWithOwner:(id<TLOriginator>)subject memberTwincodeId:descriptorId.twincodeOutboundId withBlock:^(TLBaseServiceErrorCode errorCode, TLGroupMember *groupMember) {
-            [self onPopDescriptorWithConversation:conversation descriptor:descriptor errorCode:errorCode receiver:groupMember];
-        }];
-    } else {
-        [self onPopDescriptorWithConversation:conversation descriptor:descriptor errorCode:TLBaseServiceErrorCodeSuccess receiver:subject];
-    }
-}
-
-- (void)onPopDescriptorWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor errorCode:(TLBaseServiceErrorCode)errorCode receiver:(id)receiver {
-    DDLogVerbose(@"%@ onPopDescriptorWithConversation: %@ descriptor: %@ errorCode: %d receiver: %@", LOG_TAG, conversation, descriptor, errorCode, receiver);
-    
-    if (errorCode != TLBaseServiceErrorCodeSuccess || !receiver) {
-        
-        return;
-    }
-    
-    id<TLOriginator> originator;
-    if ([receiver class] == [TLContact class]) {
-        originator = (id<TLOriginator>)receiver;
-        
-    } else if ([receiver class] == [TLGroup class]) {
-        originator = (id<TLOriginator>)receiver;
-        
-    } else if ([receiver class] == [TLGroupMember class]) {
-        originator = (id<TLOriginator>)receiver;
-        
-    } else {
-        [self assertionWithAssertPoint:[TLTwinmeAssertPoint ON_POP_DESCRIPTOR], [TLAssertValue initWithSubject:receiver], nil];
-        return;
-    }
-    
-    if ([self isVisible:originator]) {
-        [self.notificationCenter onPopDescriptorWithContact:originator conversationId:[conversation uuid] descriptor:descriptor];
-    } else {
-        BOOL addNotification = NO;
-        TLNotificationType notificationType = TLNotificationTypeNewTextMessage;
-        switch ([descriptor getType]) {
-            case TLDescriptorTypeObjectDescriptor:
-                addNotification = YES;
-                notificationType = TLNotificationTypeNewTextMessage;
-                break;
-                
-            case TLDescriptorTypeImageDescriptor:
-                addNotification = YES;
-                notificationType = TLNotificationTypeNewImageMessage;
-                break;
-                
-            case TLDescriptorTypeAudioDescriptor:
-                addNotification = YES;
-                notificationType = TLNotificationTypeNewAudioMessage;
-                break;
-                
-            case TLDescriptorTypeVideoDescriptor:
-                addNotification = YES;
-                notificationType = TLNotificationTypeNewVideoMessage;
-                break;
-                
-            case TLDescriptorTypeFileDescriptor:
-            case TLDescriptorTypeNamedFileDescriptor:
-                addNotification = YES;
-                notificationType = TLNotificationTypeNewFileMessage;
-                break;
-                
-            case TLDescriptorTypeInvitationDescriptor:
-                addNotification = YES;
-                notificationType = TLNotificationTypeNewGroupInvitation;
-                break;
-                
-            case TLDescriptorTypeGeolocationDescriptor:
-                addNotification = YES;
-                notificationType = TLNotificationTypeNewGeolocation;
-                break;
-                
-            case TLDescriptorTypeTwincodeDescriptor:
-                addNotification = YES;
-                notificationType = TLNotificationTypeNewContactInvitation;
-                break;
-                
-            case TLDescriptorTypeClearDescriptor:
-                addNotification = YES;
-                notificationType = TLNotificationTypeResetConversation;
-                break;
-                
-            default:
-                break;
-        }
-        if (addNotification) {
-            [self createNotificationWithType:notificationType notificationId:[NSUUID alloc] subject:originator descriptorId:descriptor.descriptorId annotatingUser:nil annotation:nil];
-        }
-    }
-}
-
-- (void)onUpdateDescriptorWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor updateType:(TLConversationServiceUpdateType)updateType {
-    DDLogVerbose(@"%@ onUpdateDescriptorWithConversation: %@ descriptor: %@ updateType: %u", LOG_TAG, conversation, descriptor, updateType);
-    
-    switch ([descriptor getType]) {
-        case TLDescriptorTypeTwincodeDescriptor:
-            break;
-            
-        case TLDescriptorTypeCallDescriptor:
-            if (updateType == TLConversationServiceUpdateTypeContent) {
-                TLCallDescriptor *callDescriptor = (TLCallDescriptor *)descriptor;
-                
-                TLRepositoryServiceStatType kind;
-                if ([callDescriptor isVideo]) {
-                    kind = [callDescriptor isIncoming] ? TLRepositoryServiceStatTypeVideoCallReceivedDuration : TLRepositoryServiceStatTypeVideoCallSentDuration;
-                } else {
-                    kind = [callDescriptor isIncoming] ? TLRepositoryServiceStatTypeAudioCallReceivedDuration : TLRepositoryServiceStatTypeAudioCallSentDuration;
-                }
-                if ([callDescriptor duration] > 0) {
-                    [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:kind value:[callDescriptor duration]];
-                } else if ([callDescriptor isIncoming] && [callDescriptor terminateReason] == TLPeerConnectionServiceTerminateReasonTimeout) {
-                    [[self getRepositoryService] incrementStatWithObject:conversation.subject statType:[callDescriptor isVideo] ? TLRepositoryServiceStatTypeNbVideoCallMissed : TLRepositoryServiceStatTypeNbAudioCallMissed];
-                }
-            }
-            
-            // When an incoming audio/video call is updated or terminated, we don't need to proceed since it is handled specifically.
-            return;
-            
-        default:
-            break;
-    }
-    
-    if (!self.inBackground) {
-        @synchronized(self) {
-            if ([conversation isConversationWithUUID:self.activeConversationId]) {
-                return;
-            }
-        }
-    }
-    
-    id<TLRepositoryObject> subject = conversation.subject;
-    TLDescriptorId *descriptorId = descriptor.descriptorId;
-    if ([conversation isGroup] || ![descriptorId.twincodeOutboundId isEqual:conversation.peerTwincodeOutboundId]) {
-        [self getGroupMemberWithOwner:(id<TLOriginator>)subject memberTwincodeId:descriptorId.twincodeOutboundId withBlock:^(TLBaseServiceErrorCode errorCode, TLGroupMember *groupMember) {
-            [self onUpdateDescriptorWithConversation:conversation descriptor:descriptor updateType:updateType errorCode:errorCode receiver:groupMember];
-        }];
-    } else {
-        [self onUpdateDescriptorWithConversation:conversation descriptor:descriptor updateType:updateType errorCode:TLBaseServiceErrorCodeSuccess receiver:subject];
-    }
-}
-
-- (void)onUpdateDescriptorWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor updateType:(TLConversationServiceUpdateType)updateType errorCode:(TLBaseServiceErrorCode)errorCode receiver:(id)receiver {
-    DDLogVerbose(@"%@ onUpdateDescriptorWithConversation: %@ descriptor: %@ updateType: %u errorCode: %d receiver: %@", LOG_TAG, conversation, descriptor, updateType, errorCode, receiver);
-    
-    if (errorCode != TLBaseServiceErrorCodeSuccess || !receiver) {
-        return;
-    }
-    
-    id<TLOriginator> originator;
-    if ([receiver class] == [TLContact class]) {
-        originator = (id<TLOriginator>)receiver;
-        
-    } else if ([receiver class] == [TLGroup class]) {
-        originator = (id<TLOriginator>)receiver;
-        
-    } else if ([receiver class] == [TLGroupMember class]) {
-        originator = (id<TLOriginator>)receiver;
-        
-    } else {
-        [self assertionWithAssertPoint:[TLTwinmeAssertPoint ON_UPDATE_DESCRIPTOR], [TLAssertValue initWithSubject:receiver], nil];
-        return;
-    }
-    
-    if ([self isVisible:originator]) {
-        [self.notificationCenter onUpdateDescriptorWithContact:originator conversationId:[conversation uuid] descriptor:descriptor updateType:updateType];
-    } else {
-        BOOL addNotification = NO;
-        TLNotificationType notificationType = TLNotificationTypeNewTextMessage;
-        switch ([descriptor getType]) {
-            case TLDescriptorTypeImageDescriptor:
-                addNotification = YES;
-                notificationType = TLNotificationTypeNewImageMessage;
-                break;
-                
-            case TLDescriptorTypeAudioDescriptor:
-                addNotification = YES;
-                notificationType = TLNotificationTypeNewAudioMessage;
-                break;
-                
-            case TLDescriptorTypeVideoDescriptor:
-                addNotification = YES;
-                notificationType = TLNotificationTypeNewVideoMessage;
-                break;
-                
-            case TLDescriptorTypeFileDescriptor:
-            case TLDescriptorTypeNamedFileDescriptor:
-                addNotification = YES;
-                notificationType = TLNotificationTypeNewFileMessage;
-                break;
-                
-            default:
-                break;
-        }
-        if (addNotification) {
-            [self createNotificationWithType:notificationType notificationId:[NSUUID alloc] subject:originator descriptorId:descriptor.descriptorId annotatingUser:nil annotation:nil];
-        }
-    }
-}
-
-- (void)onUpdateAnnotationWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor annotatingUser:(nonnull TLTwincodeOutbound *)annotatingUser annotations:(nonnull NSSet<TLDescriptorAnnotation *> *)annotations {
-    DDLogVerbose(@"%@ onUpdateAnnotationWithConversation: %@ descriptor: %@ annotatingUser: %@ annotations: %@", LOG_TAG, conversation, descriptor, annotatingUser, annotations);
-    
-    if (!self.inBackground) {
-        @synchronized(self) {
-            if ([conversation isConversationWithUUID:self.activeConversationId]) {
-                return;
-            }
-        }
-    }
-    
-    id<TLRepositoryObject> subject = conversation.subject;
-    if ([conversation isGroup] || ![annotatingUser.uuid isEqual:conversation.peerTwincodeOutboundId]) {
-        [self getGroupMemberWithOwner:(id<TLOriginator>)subject memberTwincodeId:annotatingUser.uuid withBlock:^(TLBaseServiceErrorCode errorCode, TLGroupMember *groupMember) {
-            [self onUpdateAnnotationWithConversation:conversation descriptor:descriptor annotatingUser:annotatingUser errorCode:errorCode receiver:groupMember annotations:annotations];
-        }];
-    } else {
-        [self onUpdateAnnotationWithConversation:conversation descriptor:descriptor annotatingUser:annotatingUser errorCode:TLBaseServiceErrorCodeSuccess receiver:subject annotations:annotations];
-    }
-}
-
-- (void)onUpdateAnnotationWithConversation:(id <TLConversation>)conversation descriptor:(TLDescriptor *)descriptor annotatingUser:(nonnull TLTwincodeOutbound *)annotatingUser errorCode:(TLBaseServiceErrorCode)errorCode receiver:(id)receiver annotations:(nonnull NSSet<TLDescriptorAnnotation *> *)annotations {
-    DDLogVerbose(@"%@ onUpdateAnnotationWithConversation: %@ descriptor: %@ annotatingUser: %@ errorCode: %d receiver: %@ annotations: %@", LOG_TAG, conversation, descriptor, annotatingUser, errorCode, receiver, annotations);
-    
-    if (errorCode != TLBaseServiceErrorCodeSuccess || !receiver) {
-        return;
-    }
-    
-    id<TLOriginator> originator;
-    if ([receiver class] == [TLContact class]) {
-        originator = (id<TLOriginator>)receiver;
-        
-    } else if ([receiver class] == [TLGroup class]) {
-        originator = (id<TLOriginator>)receiver;
-        
-    } else if ([receiver class] == [TLGroupMember class]) {
-        originator = (id<TLOriginator>)receiver;
-        
-    } else {
-        [self assertionWithAssertPoint:[TLTwinmeAssertPoint ON_UPDATE_ANNOTATION], [TLAssertValue initWithSubject:receiver], nil];
-        return;
-    }
-    
-    if ([self isVisible:originator]) {
-        [self.notificationCenter onUpdateAnnotationsWithContact:originator conversationId:[conversation uuid] descriptor:descriptor annotatingUser:annotatingUser annotations:annotations];
-    } else {
-        for (TLDescriptorAnnotation *annotation in annotations) {
-            [self createNotificationWithType:TLNotificationTypeUpdatedAnnotation notificationId:[NSUUID alloc] subject:originator descriptorId:descriptor.descriptorId annotatingUser:annotatingUser annotation:annotation];
-        }
-    }
-}
 
 - (int64_t)newOperation:(int) operationId {
     DDLogVerbose(@"%@ newOperation: %d", LOG_TAG, operationId);
