@@ -491,7 +491,9 @@ static TLGroupFactory *factory;
         return;
     }
     
-    id<TLGroupConversation> groupConversation = [twinmeContext.getConversationService createGroupConversationWithSubject:group owner:group.groupTwincodeOutbound.isOwner];
+    int64_t joinPermissions = [TLGroupProtocol getJoinPermissions:groupTwincode];
+    int64_t memberPermissions = [group isOwner] ? TL_ALL_PERMISSIONS : joinPermissions;
+    id<TLGroupConversation> groupConversation = [twinmeContext.getConversationService createGroupConversationWithSubject:group owner:group.groupTwincodeOutbound.isOwner permissions:memberPermissions joinPermissions:joinPermissions];
     
     if (!groupConversation) {
         DDLogError(@"%@ Conversation could not be created for group: %@", LOG_TAG, group);

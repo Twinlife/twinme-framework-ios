@@ -233,6 +233,9 @@ static const int UPDATE_GROUP_TWINCODE_DONE = 1 << 13;
 
                 NSMutableArray<TLAttributeNameValue *> *twincodeOutboundAttributes = [[NSMutableArray alloc] init];
                 [TLGroupProtocol setSecureRosterId:twincodeOutboundAttributes rosterId:self.secureRosterId];
+                if (self.groupConversation) {
+                    [TLGroupProtocol setJoinPermissions:twincodeOutboundAttributes permissions:self.groupConversation.joinPermissions];
+                }
 
                 DDLogVerbose(@"%@ updateTwincodeWithTwincode: %@ twincodeOutboundAttributes: %@", LOG_TAG, self.groupTwincodeOutbound, twincodeOutboundAttributes);
                 [[self.twinmeContext getTwincodeOutboundService] updateTwincodeWithTwincode:self.groupTwincodeOutbound attributes:twincodeOutboundAttributes deleteAttributeNames:nil withBlock:^(TLBaseServiceErrorCode errorCode, TLTwincodeOutbound *twincodeOutbound) {

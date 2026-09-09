@@ -72,6 +72,7 @@
 #import "TLCreateGroupExecutor.h"
 #import "TLDeleteGroupExecutor.h"
 #import "TLUpdateGroupExecutor.h"
+#import "TLUpdateGroupPermissionsExecutor.h"
 #import "TLReportStatsExecutor.h"
 #import "TLRefreshObjectExecutor.h"
 #import "TLUpdateStatsExecutor.h"
@@ -210,8 +211,8 @@ static const BOOL ENABLE_REPORT_LOCATION = NO;
 @property (nullable) TLJobId *notificationRefreshJob;
 
 @property (readonly, nonnull) NSMutableDictionary<NSNumber *, NSNumber *> *requestIds;
-@property (readonly, nonnull) TLUUIDConfigIdentifier *defaultSpaceConfig;
-@property (readonly, nonnull) TLUUIDConfigIdentifier *defaultSettingsConfig;
+@property (readonly, nonnull) TLUUIDSharedConfigIdentifier *defaultSpaceConfig; // Default space ID must be accessible by the ShareExtension.
+@property (readonly, nonnull) TLUUIDConfigIdentifier *defaultSettingsConfig;    // But the default space settings are only used by the app.
 
 @property (nonatomic, readonly, nonnull) TLTwinmeContextPeerConnectionServiceDelegate *peerConnectionServiceDelegate;
 @property (nonatomic, readonly, nonnull) TLTwinmeContextNotificationServiceDelegate *notificationServiceDelegate;
@@ -488,7 +489,9 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
         _enableSpaces = configuration.enableSpaces;
         _enableSetup = configuration.enableSetup;
         _refreshBadgeDelay = configuration.refreshBadgeDelay;
-        _defaultSpaceConfig = [TLUUIDConfigIdentifier defineWithName:DEFAULT_SPACE_ID uuid:@"D7E5E971-2813-4418-AD23-D9DE2E1D085F"];
+        // Migrate the default space ID configuration from the application NSDefaults to the
+        // app shared configuration for the ShareExtension.  The migration can be disabled and dropped in 2027.
+        _defaultSpaceConfig = [TLUUIDSharedConfigIdentifier defineWithName:DEFAULT_SPACE_ID uuid:@"D7E5E971-2813-4418-AD23-D9DE2E1D085F" migrate:configuration.enableSetup];
         _defaultSettingsConfig = [TLUUIDConfigIdentifier defineWithName:DEFAULT_SETTINGS_ID uuid:@"f80f7791-15a7-4944-b743-99a84eba6fba"];
         _lastReportDate = [TLIntegerConfigIdentifier defineWithName:LAST_REPORT_DATE_PREFERENCE uuid:@"9D8EB22F-14DE-4BC7-8C39-892F249724BE" defaultValue:0];
 
@@ -1379,10 +1382,10 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     });
 }
 
-- (void)createGroupWithRequestId:(int64_t)requestId name:(NSString *)name description:(nullable NSString *)description avatar:(UIImage *)avatar largeAvatar:(UIImage *)largeAvatar {
-    DDLogVerbose(@"%@ createGroupWithRequestId: %lld name: %@", LOG_TAG, requestId, name);
+- (void)createGroupWithRequestId:(int64_t)requestId name:(NSString *)name description:(nullable NSString *)description avatar:(UIImage *)avatar largeAvatar:(UIImage *)largeAvatar memberPermissions:(int64_t)memberPermissions joinPermissions:(int64_t)joinPermissions {
+    DDLogVerbose(@"%@ createGroupWithRequestId: %lld name: %@ memberPermissions: %lld joinPermissions: %lld", LOG_TAG, requestId, name, memberPermissions, joinPermissions);
     
-    TLCreateGroupExecutor *createGroupExecutor = [[TLCreateGroupExecutor alloc] initWithTwinmeContext:self requestId:requestId space:self.currentSpace name:name description:description avatar:avatar largeAvatar:largeAvatar];
+    TLCreateGroupExecutor *createGroupExecutor = [[TLCreateGroupExecutor alloc] initWithTwinmeContext:self requestId:requestId space:self.currentSpace name:name description:description avatar:avatar largeAvatar:largeAvatar memberPermissions:memberPermissions joinPermissions:joinPermissions];
     dispatch_async([self.twinlife twinlifeQueue], ^{
         [createGroupExecutor start];
     });
@@ -1432,6 +1435,15 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     DDLogVerbose(@"%@ updateGroupWithRequestId: %lld group: %@ name: %@ profileAvatar: %@", LOG_TAG, requestId, group, name, profileAvatar);
     
     TLUpdateGroupExecutor *updateGroupExecutor = [[TLUpdateGroupExecutor alloc] initWithTwinmeContext:self requestId:requestId group:group name:name profileAvatar:profileAvatar profileLargeAvatar:profileLargeAvatar];
+    dispatch_async([self.twinlife twinlifeQueue], ^{
+        [updateGroupExecutor start];
+    });
+}
+
+- (void)updateGroupPermissionsWithRequestId:(int64_t)requestId group:(nonnull TLGroup *)group memberPermissions:(int64_t)memberPermissions {
+    DDLogVerbose(@"%@ updateGroupPermissionsWithRequestId: %lld group: %@ memberPermissions: %lld", LOG_TAG, requestId, group, memberPermissions);
+    
+    TLUpdateGroupPermissionsExecutor *updateGroupExecutor = [[TLUpdateGroupPermissionsExecutor alloc] initWithTwinmeContext:self requestId:requestId group:group memberPermissions:memberPermissions];
     dispatch_async([self.twinlife twinlifeQueue], ^{
         [updateGroupExecutor start];
     });
@@ -1916,8 +1928,7 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     @synchronized(self) {
         if (!self.defaultSpaceId || ![space.uuid isEqual:self.defaultSpaceId]) {
             self.defaultSpaceId = space.uuid;
-            
-            self.defaultSettingsConfig.uuidValue = self.defaultSpaceConfig.uuid;
+            self.defaultSpaceConfig.uuidValue = space.uuid;
         }
     }
 }
@@ -2215,7 +2226,7 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     for (TLNotification *notif in notifications) {
         TLNotification *notification = (TLNotification *)notif;
         
-        if (!notification.acknowledged && (notification.notificationType == TLNotificationTypeNewTextMessage || notification.notificationType == TLNotificationTypeNewImageMessage || notification.notificationType == TLNotificationTypeNewAudioMessage || notification.notificationType == TLNotificationTypeNewVideoMessage || notification.notificationType == TLNotificationTypeNewFileMessage || notification.notificationType == TLNotificationTypeNewGroupInvitation || notification.notificationType == TLNotificationTypeNewGroupJoined || notification.notificationType == TLNotificationTypeNewGeolocation || notification.notificationType == TLNotificationTypeResetConversation || notification.notificationType == TLNotificationTypeUpdatedAnnotation || notification.notificationType == TLNotificationTypeNewContactShare)) {
+        if (!notification.acknowledged && (notification.notificationType == TLNotificationTypeNewTextMessage || notification.notificationType == TLNotificationTypeNewImageMessage || notification.notificationType == TLNotificationTypeNewAudioMessage || notification.notificationType == TLNotificationTypeNewVideoMessage || notification.notificationType == TLNotificationTypeNewFileMessage || notification.notificationType == TLNotificationTypeNewGroupInvitation || notification.notificationType == TLNotificationTypeNewGroupJoined || notification.notificationType == TLNotificationTypeNewGeolocation || notification.notificationType == TLNotificationTypeResetConversation || notification.notificationType == TLNotificationTypeUpdatedAnnotation || notification.notificationType == TLNotificationTypeNewContactShare || notification.notificationType == TLNotificationTypeNewPollMessage)) {
             
             [self acknowledgeNotificationWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] notification:notification];
         }

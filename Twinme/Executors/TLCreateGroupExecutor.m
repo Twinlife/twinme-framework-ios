@@ -115,6 +115,8 @@ static const int UPDATE_GROUP_DONE = 1 << 28;
 @property (nonatomic, nullable) TLTwincodeOutbound *groupTwincodeOutbound;
 @property (nonatomic, nullable) TLTwincodeOutbound *memberTwincodeOutbound;
 @property (nonatomic, nullable) id<TLGroupConversation> groupConversation;
+@property (nonatomic) int64_t memberPermissions;
+@property (nonatomic) int64_t joinPermissions;
 
 - (void)onTwinlifeOnline;
 
@@ -141,7 +143,7 @@ static const int UPDATE_GROUP_DONE = 1 << 28;
 
 @implementation TLCreateGroupExecutor
 
-- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId space:(nonnull TLSpace *)space name:(nonnull NSString *)name description:(nullable NSString *)description avatar:(UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar {
+- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId space:(nonnull TLSpace *)space name:(nonnull NSString *)name description:(nullable NSString *)description avatar:(UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar memberPermissions:(int64_t)memberPermissions joinPermissions:(int64_t)joinPermissions {
     DDLogVerbose(@"%@ initWithTwinmeContext:: %@ requestId: %lld name: %@ space: %@", LOG_TAG, twinmeContext, requestId, name, space);
     
     self = [super initWithTwinmeContext:twinmeContext requestId:requestId timeout:DEFAULT_TIMEOUT];
@@ -168,6 +170,8 @@ static const int UPDATE_GROUP_DONE = 1 << 28;
         TLProfile *profile = space.profile;
         _identityName = profile.name;
         _identityAvatarId = profile.avatarId;
+        _memberPermissions = memberPermissions;
+        _joinPermissions = joinPermissions;
     }
     return self;
 }
@@ -198,6 +202,8 @@ static const int UPDATE_GROUP_DONE = 1 << 28;
         TLProfile *profile = space.profile;
         _identityName = profile.name;
         _identityAvatarId = profile.avatarId;
+        _memberPermissions = TL_ALLOW_POST_PERMISSIONS;
+        _joinPermissions = TL_ALLOW_POST_PERMISSIONS;
     }
     return self;
 }
@@ -220,6 +226,8 @@ static const int UPDATE_GROUP_DONE = 1 << 28;
         _invitedByMemberTwincodeId = nil;
         _space = space;
         _invitationTwincode = invitationTwincode;
+        _memberPermissions = TL_ALLOW_POST_PERMISSIONS;
+        _joinPermissions = TL_ALLOW_POST_PERMISSIONS;
         if (!_name) {
             TL_ASSERT_NOT_NULL(twinmeContext, _name, [TLExecutorAssertPoint PARAMETER], [TLAssertValue initWithNumber:3], nil);
             
@@ -455,7 +463,7 @@ static const int UPDATE_GROUP_DONE = 1 << 28;
             
             [TLTwinmeAttributes setTwincodeAttributeCreatedBy:twincodeOutboundAttributes twincodeId:self.memberTwincode.twincodeOutbound.uuid];
             [TLGroupProtocol setSecureRosterId:twincodeOutboundAttributes rosterId:self.rosterId];
-            
+            [TLGroupProtocol setJoinPermissions:twincodeOutboundAttributes permissions:self.joinPermissions];
             DDLogVerbose(@"%@ updateTwincodeWithTwincode: %@ twincodeOutboundAttributes: %@", LOG_TAG, self.groupTwincodeOutbound, twincodeOutboundAttributes);
             
             [[self.twinmeContext getTwincodeOutboundService] updateTwincodeWithTwincode:self.groupTwincodeOutbound attributes:twincodeOutboundAttributes deleteAttributeNames:nil withBlock:^(TLBaseServiceErrorCode errorCode, TLTwincodeOutbound *twincodeOutbound) {
@@ -583,7 +591,7 @@ static const int UPDATE_GROUP_DONE = 1 << 28;
     // cleanup the group that was created and report the error.
     //
     if (!self.groupConversation) {
-        self.groupConversation = [[self.twinmeContext getConversationService] createGroupConversationWithSubject:self.group owner:self.isOwner];
+        self.groupConversation = [[self.twinmeContext getConversationService] createGroupConversationWithSubject:self.group owner:self.isOwner permissions:self.memberPermissions joinPermissions:self.joinPermissions];
         if (!self.groupConversation) {
             TLDeleteGroupExecutor *deleteGroupExecutor = [[TLDeleteGroupExecutor alloc] initWithTwinmeContext:self.twinmeContext requestId:[TLBaseService DEFAULT_REQUEST_ID] group:self.group timeout:0];
             [deleteGroupExecutor start];
@@ -698,6 +706,8 @@ static const int UPDATE_GROUP_DONE = 1 << 28;
 
     self.state |= GET_GROUP_TWINCODE_OUTBOUND_DONE;
     
+    self.joinPermissions = [TLGroupProtocol getJoinPermissions:twincodeOutbound];
+    self.memberPermissions = self.joinPermissions;
     self.groupTwincodeOutbound = twincodeOutbound;
     self.groupAvatarId = [twincodeOutbound avatarId];
     [self onOperation];

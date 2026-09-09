@@ -262,13 +262,15 @@
 
 - (void)getGroupWithGroupId:(nonnull NSUUID *)groupId withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLGroup * _Nullable group))block;
 
-- (void)createGroupWithRequestId:(int64_t)requestId name:(nonnull NSString *)name description:(nullable NSString *)description avatar:(nullable UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar;
+- (void)createGroupWithRequestId:(int64_t)requestId name:(nonnull NSString *)name description:(nullable NSString *)description avatar:(nullable UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar memberPermissions:(int64_t)memberPermissions joinPermissions:(int64_t)joinPermissions;
 
 - (void)createGroupWithRequestId:(int64_t)requestId invitation:(nonnull TLInvitationDescriptor *)invitation;
 
 - (void)updateGroupWithRequestId:(int64_t)requestId group:(nonnull TLGroup *)group name:(nonnull NSString *)name description:(nullable NSString *)description groupAvatar:(nullable UIImage *)groupAvatar groupLargeAvatar:(nullable UIImage *)groupLargeAvatar capabilities:(nullable TLCapabilities *)capabilities;
 
 - (void)updateGroupProfileWithRequestId:(int64_t)requestId group:(nonnull TLGroup *)group name:(nonnull NSString *)name profileAvatar:(nullable UIImage *)profileAvatar profileLargeAvatar:(nullable UIImage *)profileLargeAvatar;
+
+- (void)updateGroupPermissionsWithRequestId:(int64_t)requestId group:(nonnull TLGroup *)group memberPermissions:(int64_t)memberPermissions;
 
 - (void)deleteGroupWithRequestId:(int64_t)requestId group:(nonnull TLGroup *)group;
 

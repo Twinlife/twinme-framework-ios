@@ -40,9 +40,12 @@
     
     NSDate *start = [self.start toNSDateWithTimeZone:timeZone];
     NSDate *end = [self.end toNSDateWithTimeZone:timeZone];
+        
+    if (!start || !end || [end compare:start] == NSOrderedAscending) {
+        return NO;
+    }
     
     NSDateInterval *interval = [[NSDateInterval alloc] initWithStartDate:start endDate:end];
-    
     return [interval containsDate:date];
 }
 
