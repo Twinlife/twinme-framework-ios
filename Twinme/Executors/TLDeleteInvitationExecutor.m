@@ -71,7 +71,7 @@ static const int DELETE_INVITATION_DESCRIPTOR_DONE = 1 << (TL_DELETE_OBJECT_LAST
 
 @interface TLDeleteInvitationExecutorConversationServiceDelegate : NSObject <TLConversationServiceDelegate>
 
-@property (weak) TLDeleteInvitationExecutor* executor;
+@property (weak, nullable) TLDeleteInvitationExecutor* executor;
 
 - (instancetype)initWithExecutor:(nonnull TLDeleteInvitationExecutor *)executor;
 

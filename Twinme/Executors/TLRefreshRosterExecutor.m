@@ -10,7 +10,7 @@
 
 #import <Twinlife/TLSecureRosterService.h>
 #import <Twinlife/TLTwincodeOutboundService.h>
-#import <Twinlife/TLTWincodeInboundService.h>
+#import <Twinlife/TLTwincodeInboundService.h>
 #import <Twinlife/TLCryptoService.h>
 #import <Twinlife/TLConversationService.h>
 

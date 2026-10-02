@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2015-2025 twinlife SA.
+ *  Copyright (c) 2015-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -72,7 +72,7 @@ static const int GET_TWINCODE_OUTBOUND_DONE = 1 << 3;
 
 - (void)onOperation;
 
-- (void)onGetTwincodeOutbound:(TLTwincodeOutbound *)twincodeOutbound errorCode:(TLBaseServiceErrorCode)errorCode;
+- (void)onGetTwincodeOutbound:(nullable TLTwincodeOutbound *)twincodeOutbound errorCode:(TLBaseServiceErrorCode)errorCode;
 
 @end
 
@@ -250,7 +250,7 @@ static const int GET_TWINCODE_OUTBOUND_DONE = 1 << 3;
     [self stop];
 }
 
-- (void)onGetTwincodeOutbound:(TLTwincodeOutbound *)twincodeOutbound errorCode:(TLBaseServiceErrorCode)errorCode {
+- (void)onGetTwincodeOutbound:(nullable TLTwincodeOutbound *)twincodeOutbound errorCode:(TLBaseServiceErrorCode)errorCode {
     DDLogVerbose(@"%@ onGetTwincodeOutbound: %@ errorCode: %d", LOG_TAG, twincodeOutbound, errorCode);
     
     if (errorCode == TLBaseServiceErrorCodeTwinlifeOffline) {

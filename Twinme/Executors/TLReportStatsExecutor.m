@@ -70,6 +70,7 @@ static const int REPORT_SEND_DONE = 1 << 6;
 @implementation TLLocationReport
 
 + (void)recordGeolocationWithDescriptor:(nonnull TLGeolocationDescriptor *)descriptor {
+    DDLogVerbose(@"%@ recordGeolocationWithDescriptor: %@", LOG_TAG, descriptor);
 
     if ([TLTwinmeContext ENABLE_REPORT_LOCATION]) {
         NSUserDefaults *userDefaults = [NSUserDefaults standardUserDefaults];
@@ -82,6 +83,8 @@ static const int REPORT_SEND_DONE = 1 << 6;
 }
 
 + (nullable NSString *)report {
+    DDLogVerbose(@"%@ report", LOG_TAG);
+
     NSUserDefaults *userDefaults = [NSUserDefaults standardUserDefaults];
 
     id object = [userDefaults objectForKey:LOCATION_TIMESTAMP_PREFERENCE];
@@ -351,7 +354,7 @@ static const TLRepositoryServiceStatType GROUP_RECEIVE_REPORT[] = {
 };
 static const int GROUP_RECEIVE_REPORT_COUNT = sizeof(GROUP_RECEIVE_REPORT) / sizeof(GROUP_RECEIVE_REPORT[0]);
 
-- (void)reportStatWithName:(nonnull NSString*)name stat:(TLObjectStatReport *)stat report:(const TLRepositoryServiceStatType[])report reportCount:(int)reportCount {
+- (void)reportStatWithName:(nonnull NSString*)name stat:(nonnull TLObjectStatReport *)stat report:(const TLRepositoryServiceStatType[])report reportCount:(int)reportCount {
     DDLogVerbose(@"%@ reportStatWithName %@ stat: %@ reportCount: %d", LOG_TAG, name, stat, reportCount);
 
     BOOL empty = YES;

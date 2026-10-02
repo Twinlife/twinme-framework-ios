@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2015-2024 twinlife SA.
+ *  Copyright (c) 2015-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -132,6 +132,7 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << (TL_DELETE_OBJECT_LAST_STA
 }
 
 - (void)onFinishDeleteWithObject:(nonnull TLTwinmeObject *)object {
+    DDLogVerbose(@"%@ onFinishDeleteWithObject: %@", LOG_TAG, object);
 
     //
     // Step 4: remove the public peer twincode with its avatar from the cache.

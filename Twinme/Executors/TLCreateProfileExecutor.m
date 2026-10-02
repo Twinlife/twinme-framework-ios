@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2015-2025 twinlife SA.
+ *  Copyright (c) 2015-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -287,7 +287,7 @@ static const int UPDATE_SPACE_DONE = 1 << 9;
     [self onOperation];
 }
 
-- (void)onUpdateSpace:(TLSpace *)space {
+- (void)onUpdateSpace:(nonnull TLSpace *)space {
     DDLogVerbose(@"%@ onUpdateSpace: %@", LOG_TAG, space);
     
     self.state |= UPDATE_SPACE_DONE;

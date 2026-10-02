@@ -90,7 +90,7 @@ static const int UPDATE_INVITATION_OBJECT_DONE = 1 << 11;
 
 - (void)onUpdateObject:(nullable id<TLRepositoryObject>)object errorCode:(TLBaseServiceErrorCode)errorCode;
 
-- (void)onPushDescriptor:(TLDescriptor *)descriptor;
+- (void)onPushDescriptor:(nonnull TLDescriptor *)descriptor;
 
 - (void)stop;
 
@@ -102,7 +102,7 @@ static const int UPDATE_INVITATION_OBJECT_DONE = 1 << 11;
 
 @interface TLCreateInvitationExecutorConversationServiceDelegate : NSObject <TLConversationServiceDelegate>
 
-@property (weak) TLCreateInvitationExecutor* executor;
+@property (weak, nullable) TLCreateInvitationExecutor* executor;
 
 - (instancetype)initWithExecutor:(nonnull TLCreateInvitationExecutor *)executor;
 
@@ -400,7 +400,7 @@ static const int UPDATE_INVITATION_OBJECT_DONE = 1 << 11;
     [self onOperation];
 }
 
-- (void)onCreateInvitationTwincodeFactory:(TLTwincodeFactory *)twincodeFactory errorCode:(TLBaseServiceErrorCode)errorCode {
+- (void)onCreateInvitationTwincodeFactory:(nullable TLTwincodeFactory *)twincodeFactory errorCode:(TLBaseServiceErrorCode)errorCode {
     DDLogVerbose(@"%@ onCreateInvitationTwincodeFactory: %@", LOG_TAG, twincodeFactory);
 
     if (errorCode != TLBaseServiceErrorCodeSuccess || twincodeFactory == nil) {
@@ -442,7 +442,7 @@ static const int UPDATE_INVITATION_OBJECT_DONE = 1 << 11;
     [self onOperation];
 }
 
-- (void)onPushDescriptor:(TLDescriptor *)descriptor {
+- (void)onPushDescriptor:(nonnull TLDescriptor *)descriptor {
     DDLogVerbose(@"%@ onPushDescriptor: %@", LOG_TAG, descriptor);
 
     self.state |= PUSH_INVITATION_DONE;

@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2019-2025 twinlife SA.
+ *  Copyright (c) 2019-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -48,15 +48,15 @@ static const int GET_GROUP_MEMBER_DONE = 1 << 3;
 @property (nonatomic, readonly, nonnull) void (^onGetReceiver) (TLBaseServiceErrorCode errorCode, TLGroupMember *receiver);
 
 @property (nonatomic) id<TLOriginator> owner;
-@property (nonatomic) TLGroupMember *groupMember;
+@property (nonatomic, nullable) TLGroupMember *groupMember;
 
 - (void)onTwinlifeOnline;
 
 - (void)onOperation;
 
-- (void)onGetGroupMember:(TLBaseServiceErrorCode)errorCode member:(TLGroupMember *)member;
+- (void)onGetGroupMember:(TLBaseServiceErrorCode)errorCode member:(nullable TLGroupMember *)member;
 
-- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(NSString *)errorParameter;
+- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(nullable NSString *)errorParameter;
 
 @end
 
@@ -159,7 +159,7 @@ static const int GET_GROUP_MEMBER_DONE = 1 << 3;
     [self stop];
 }
 
-- (void)onGetGroupMember:(TLBaseServiceErrorCode)errorCode member:(TLGroupMember *)member {
+- (void)onGetGroupMember:(TLBaseServiceErrorCode)errorCode member:(nullable TLGroupMember *)member {
     DDLogVerbose(@"%@ onGetGroupMember: %d member: %@", LOG_TAG, errorCode, member);
 
     if (errorCode != TLBaseServiceErrorCodeSuccess || !member) {
@@ -174,7 +174,7 @@ static const int GET_GROUP_MEMBER_DONE = 1 << 3;
     [self onOperation];
 }
 
-- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(NSString *)errorParameter {
+- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(nullable NSString *)errorParameter {
     DDLogVerbose(@"%@ onErrorWithOperationId: %d errorCode: %d errorParameter: %@", LOG_TAG, operationId, errorCode, errorParameter);
     
     // Wait for reconnection

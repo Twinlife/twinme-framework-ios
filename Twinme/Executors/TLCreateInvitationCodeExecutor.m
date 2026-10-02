@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2025 twinlife SA.
+ *  Copyright (c) 2025-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -184,7 +184,7 @@ static const int UPDATE_INVITATION_DONE = 1 << 5;
     [self stop];
 }
 
-- (void)onCreateInvitationWithRequestId:(int64_t)requestId invitation:(TLInvitation *)invitation {
+- (void)onCreateInvitationWithRequestId:(int64_t)requestId invitation:(nonnull TLInvitation *)invitation {
     DDLogVerbose(@"%@ onCreateInvitationWithRequestId: %lld invitation: %@", LOG_TAG, requestId, invitation);
     
     int operationId = [self getOperationWithRequestId:requestId];

@@ -107,6 +107,14 @@ static const int ddLogLevel = DDLogLevelWarning;
         case TLDescriptorTypeTwincodeDescriptor:
             [self.repositoryService incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbTwincodeSent];
             break;
+
+        case TLDescriptorTypePollDescriptor:
+            [self.repositoryService incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbPollSent];
+            break;
+
+        case TLDescriptorTypeContactShareDescriptor:
+            [self.repositoryService incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbContactShareSent];
+            break;
             
         case TLDescriptorTypeCallDescriptor: {
             TLCallDescriptor *callDescriptor = (TLCallDescriptor *)descriptor;
@@ -151,6 +159,14 @@ static const int ddLogLevel = DDLogLevelWarning;
             
         case TLDescriptorTypeTwincodeDescriptor:
             [self.repositoryService incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbTwincodeReceived];
+            break;
+            
+        case TLDescriptorTypePollDescriptor:
+            [self.repositoryService incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbPollReceived];
+            break;
+            
+        case TLDescriptorTypeContactShareDescriptor:
+            [self.repositoryService incrementStatWithObject:conversation.subject statType:TLRepositoryServiceStatTypeNbContactShareReceived];
             break;
             
         case TLDescriptorTypeCallDescriptor: {

@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2024-2025 twinlife SA.
+ *  Copyright (c) 2024-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -76,7 +76,8 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 4;
 @implementation TLVerifyContactExecutor
 
 - (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext twincodeURI:(nonnull TLTwincodeURI *)twincodeURI trustMethod:(TLTrustMethod)trustMethod  withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLContact * _Nullable contact))block {
-    
+    DDLogVerbose(@"%@ initWithTwinmeContext: %@ twincodeURI: %@ trustMethod: %d", LOG_TAG, twinmeContext, twincodeURI, (int)trustMethod);
+
     self = [super initWithTwinmeContext:twinmeContext requestId:0 timeout:DEFAULT_TIMEOUT];
     
     if (self) {

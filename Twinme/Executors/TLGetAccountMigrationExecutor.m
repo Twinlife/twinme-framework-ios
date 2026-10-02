@@ -144,8 +144,8 @@ static const int REFRESH_PEER_TWINCODE_OUTBOUND_DONE = 1 << 3;
     DDLogVerbose(@"%@ onGetObjectWithErrorCode:%d accountMigration:%@", LOG_TAG, errorCode, accountMigration);
 
     if (errorCode != TLBaseServiceErrorCodeSuccess || !accountMigration) {
-        self.onGetAccountMigration(errorCode, nil);
-        [self stop];
+        
+        [self onErrorWithOperationId:GET_OBJECT errorCode:errorCode errorParameter:self.accountMigrationId.UUIDString];
         return;
     }
 
@@ -158,19 +158,35 @@ static const int REFRESH_PEER_TWINCODE_OUTBOUND_DONE = 1 << 3;
 - (void)onRefreshTwincodeOutbound:(nullable NSMutableArray<TLAttributeNameValue *> *)updatedAttributes errorCode:(TLBaseServiceErrorCode)errorCode {
     DDLogVerbose(@"%@ onRefreshTwincodeOutbound: %@ errorCode: %d", LOG_TAG, updatedAttributes, errorCode);
 
+    if (errorCode != TLBaseServiceErrorCodeSuccess) {
+        [self onErrorWithOperationId:REFRESH_PEER_TWINCODE_OUTBOUND errorCode:errorCode errorParameter:nil];
+        return;
+    }
+
+    self.state |= REFRESH_PEER_TWINCODE_OUTBOUND_DONE;
+    
+    [self onOperation];
+}
+
+- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(nullable NSString *)errorParameter {
+    DDLogVerbose(@"%@ onError: operationId: %d errorCode: %d errorParameter: %@", LOG_TAG, operationId, errorCode, errorParameter);
+    
     // Wait for reconnection
     if (errorCode == TLBaseServiceErrorCodeTwinlifeOffline) {
         self.restarted = YES;
         return;
     }
     
-    self.state |= REFRESH_PEER_TWINCODE_OUTBOUND_DONE;
-    if (errorCode != TLBaseServiceErrorCodeSuccess) {
-        // Peer twincode is invalid, we must delete this account migration.
+    if ((errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) && operationId == REFRESH_PEER_TWINCODE_OUTBOUND) {
+        self.state |= REFRESH_PEER_TWINCODE_OUTBOUND_DONE;
         self.toBeDeleted = YES;
+        [self onOperation];
+        return;
     }
     
-    [self onOperation];
+    self.onGetAccountMigration(errorCode, nil);
+    
+    [self stop];
 }
 
 @end

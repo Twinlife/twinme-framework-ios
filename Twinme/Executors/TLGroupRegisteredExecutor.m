@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2019-2025 twinlife SA.
+ *  Copyright (c) 2019-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -42,7 +42,7 @@ static const int SUBSCRIBE_MEMBER = 1 << 0;
 
 @property (nonatomic, readonly, nonnull) TLTwinmeContext *twinmeContext;
 @property (nonatomic, readonly) int64_t requestId;
-@property (nonatomic, readonly) NSUUID *invocationId;
+@property (nonatomic, readonly, nonnull) NSUUID *invocationId;
 @property (nonatomic, readonly, nonnull) TLGroup *group;
 @property (nonatomic, readonly, nonnull) TLTwincodeOutbound *adminTwincodeOutbound;
 @property (nonatomic, readonly) long adminPermissions;
@@ -61,7 +61,7 @@ static const int SUBSCRIBE_MEMBER = 1 << 0;
 
 - (void)onOperation;
 
-- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(NSString *)errorParameter;
+- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(nullable NSString *)errorParameter;
 
 @end
 
@@ -71,9 +71,9 @@ static const int SUBSCRIBE_MEMBER = 1 << 0;
 
 @interface TLGroupRegisteredExecutorTwinmeContextDelegate : NSObject <TLTwinmeContextDelegate>
 
-@property TLGroupRegisteredExecutor *executor;
+@property (nullable) TLGroupRegisteredExecutor *executor;
 
-- (instancetype)initWithExecutor:(TLGroupRegisteredExecutor *)executor;
+- (nonnull instancetype)initWithExecutor:(nonnull TLGroupRegisteredExecutor *)executor;
 
 - (void)dispose;
 
@@ -88,7 +88,7 @@ static const int SUBSCRIBE_MEMBER = 1 << 0;
 
 @implementation TLGroupRegisteredExecutorTwinmeContextDelegate
 
-- (instancetype)initWithExecutor:(TLGroupRegisteredExecutor *)executor {
+- (nonnull instancetype)initWithExecutor:(nonnull TLGroupRegisteredExecutor *)executor {
     DDLogVerbose(@"%@ initWithExecutor: %@", LOG_TAG, executor);
     
     self = [super init];
@@ -121,7 +121,7 @@ static const int SUBSCRIBE_MEMBER = 1 << 0;
     }
 }
 
-- (void)onErrorWithRequestId:(int64_t)requestId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(NSString *)errorParameter {
+- (void)onErrorWithRequestId:(int64_t)requestId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(nullable NSString *)errorParameter {
     DDLogVerbose(@"%@ onErrorWithRequestId: %lld errorCode: %d errorParameter: %@", LOG_TAG, requestId, errorCode, errorParameter);
     
     if (self.executor) {
@@ -146,7 +146,7 @@ static const int SUBSCRIBE_MEMBER = 1 << 0;
 
 @implementation TLGroupRegisteredExecutor
 
-- (instancetype)initWithTwinmeContext:(TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId groupRegisteredInvocation:(nonnull TLGroupRegisteredInvocation *)groupRegisteredInvocation group:(nonnull TLGroup *)group {
+- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId groupRegisteredInvocation:(nonnull TLGroupRegisteredInvocation *)groupRegisteredInvocation group:(nonnull TLGroup *)group {
     DDLogVerbose(@"%@ initWithTwinmeContext: %@ requestId: %lld TLGroupRegisteredInvocation: %@ group: %@", LOG_TAG, twinmeContext, requestId, groupRegisteredInvocation, group);
     
     self = [super init];
@@ -231,7 +231,7 @@ static const int SUBSCRIBE_MEMBER = 1 << 0;
     [self stop];
 }
 
-- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(NSString *)errorParameter {
+- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(nullable NSString *)errorParameter {
     DDLogVerbose(@"%@ onErrorWithOperationId: %d errorCode: %d errorParameter: %@", LOG_TAG, operationId, errorCode, errorParameter);
     
     // Wait for reconnection

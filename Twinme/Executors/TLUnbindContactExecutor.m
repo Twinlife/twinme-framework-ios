@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2015-2025 twinlife SA.
+ *  Copyright (c) 2015-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -47,9 +47,9 @@ static const int DELETE_CONVERSATION = 1 << 4;
 
 @interface TLUnbindContactExecutor ()
 
-@property (nonatomic, readonly) NSUUID *invocationId;
-@property (nonatomic, readonly) TLContact *contact;
-@property (nonatomic, readonly) NSUUID *twincodeOutboundId;
+@property (nonatomic, readonly, nullable) NSUUID *invocationId;
+@property (nonatomic, readonly, nonnull) TLContact *contact;
+@property (nonatomic, readonly, nullable) NSUUID *twincodeOutboundId;
 
 - (void)onOperation;
 
@@ -66,7 +66,7 @@ static const int DELETE_CONVERSATION = 1 << 4;
 
 @implementation TLUnbindContactExecutor
 
-- (instancetype)initWithTwinmeContext:(TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId invocationId:(NSUUID *)invocationId contact:(TLContact *)contact {
+- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId invocationId:(nullable NSUUID *)invocationId contact:(nonnull TLContact *)contact {
     DDLogVerbose(@"%@ initWithTwinmeContext: %@ requestId: %lld invocationId: %@ contact: %@", LOG_TAG, twinmeContext, requestId, invocationId, contact);
     
     self = [super initWithTwinmeContext:twinmeContext requestId:requestId];

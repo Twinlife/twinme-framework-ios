@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2019-2025 twinlife SA.
+ *  Copyright (c) 2019-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -93,7 +93,7 @@ static const int UPDATE_PROFILE_DONE = 1 << 9;
 
 @property (nullable) TLGetSpacesExecutor* executor;
 
-- (instancetype)initWithExecutor:(TLGetSpacesExecutor *)executor;
+- (nonnull instancetype)initWithExecutor:(nonnull TLGetSpacesExecutor *)executor;
 
 - (void)dispose;
 
@@ -108,7 +108,7 @@ static const int UPDATE_PROFILE_DONE = 1 << 9;
 
 @implementation TLGetSpacesExecutorTwinmeContextDelegate
 
-- (instancetype)initWithExecutor:(TLGetSpacesExecutor *)executor {
+- (nonnull instancetype)initWithExecutor:(nonnull TLGetSpacesExecutor *)executor {
     DDLogVerbose(@"%@ initWithExecutor: %@", LOG_TAG, executor);
     
     self = [super init];
@@ -164,7 +164,7 @@ static const int UPDATE_PROFILE_DONE = 1 << 9;
     }
 }
 
-- (void)onErrorWithRequestId:(int64_t)requestId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(NSString *)errorParameter {
+- (void)onErrorWithRequestId:(int64_t)requestId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(nullable NSString *)errorParameter {
     DDLogVerbose(@"%@ onErrorWithRequestId: %lld errorCode: %d errorParameter: %@", LOG_TAG, requestId, errorCode, errorParameter);
     
     if (self.executor) {
@@ -556,7 +556,7 @@ static const int UPDATE_PROFILE_DONE = 1 << 9;
     [self onOperation];
 }
 
-- (TLProfile *)getDefaultProfile {
+- (nullable TLProfile *)getDefaultProfile {
     DDLogVerbose(@"%@ getDefaultProfile", LOG_TAG);
 
     TLProfile *result = nil;
@@ -568,7 +568,7 @@ static const int UPDATE_PROFILE_DONE = 1 << 9;
     return result;
 }
 
-- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(NSString *)errorParameter {
+- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(nullable NSString *)errorParameter {
     DDLogVerbose(@"%@ onErrorWithOperationId: %d errorCode: %d errorParameter: %@", LOG_TAG, operationId, errorCode, errorParameter);
     
     // Wait for reconnection

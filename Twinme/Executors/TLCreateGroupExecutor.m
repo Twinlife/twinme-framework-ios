@@ -143,7 +143,7 @@ static const int UPDATE_GROUP_DONE = 1 << 28;
 
 @implementation TLCreateGroupExecutor
 
-- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId space:(nonnull TLSpace *)space name:(nonnull NSString *)name description:(nullable NSString *)description avatar:(UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar memberPermissions:(int64_t)memberPermissions joinPermissions:(int64_t)joinPermissions {
+- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId space:(nonnull TLSpace *)space name:(nonnull NSString *)name description:(nullable NSString *)description avatar:(nullable UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar memberPermissions:(int64_t)memberPermissions joinPermissions:(int64_t)joinPermissions {
     DDLogVerbose(@"%@ initWithTwinmeContext:: %@ requestId: %lld name: %@ space: %@", LOG_TAG, twinmeContext, requestId, name, space);
     
     self = [super initWithTwinmeContext:twinmeContext requestId:requestId timeout:DEFAULT_TIMEOUT];

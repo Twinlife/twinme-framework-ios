@@ -54,7 +54,7 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 7;
 @property (nonatomic, readonly, nullable) TLTwincodeInbound *twincodeInbound;
 @property (nonatomic, readonly, nonnull) TLTwincodeOutbound *peerTwincodeOutbound;
 @property (nonatomic) BOOL invokePeer;
-@property (copy, nonatomic) void (^consumer) (TLBaseServiceErrorCode, TLAccountMigration * _Nullable);
+@property (copy, nonatomic, nullable) void (^consumer) (TLBaseServiceErrorCode, TLAccountMigration * _Nullable);
 
 - (void)onTwinlifeOnline;
 
@@ -267,7 +267,7 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 7;
     [self onOperation];
 }
 
-- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(NSString *)errorParameter {
+- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(nullable NSString *)errorParameter {
     DDLogVerbose(@"%@ onErrorWithOperationId: %d errorCode: %d errorParameter: %@", LOG_TAG, operationId, errorCode, errorParameter);
 
     if (errorCode == TLBaseServiceErrorCodeTwinlifeOffline) {

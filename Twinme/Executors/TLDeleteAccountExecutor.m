@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2018-2024 twinlife SA.
+ *  Copyright (c) 2018-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -59,7 +59,7 @@ static const int DELETE_ACCOUNT_DONE = 1 << 1;
 
 @interface TLDeleteAccountExecutorAccountServiceDelegate:NSObject <TLAccountServiceDelegate>
 
-@property (weak) TLDeleteAccountExecutor* executor;
+@property (weak, nullable) TLDeleteAccountExecutor* executor;
 
 - (instancetype)initWithExecutor:(nonnull TLDeleteAccountExecutor *)executor;
 
@@ -94,7 +94,7 @@ static const int DELETE_ACCOUNT_DONE = 1 << 1;
     }
 }
 
-- (void)onErrorWithRequestId:(int64_t)requestId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(NSString *)errorParameter {
+- (void)onErrorWithRequestId:(int64_t)requestId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(nullable NSString *)errorParameter {
     DDLogVerbose(@"%@ onErrorWithRequestId: %lld errorCode: %d errorParameter: %@", LOG_TAG, requestId, errorCode, errorParameter);
     
     int operationId = [self.executor getOperationWithRequestId:requestId];

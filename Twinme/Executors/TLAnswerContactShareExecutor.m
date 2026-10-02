@@ -54,14 +54,14 @@ static const int ANSWER_CONTACT_SHARE_DONE = 1 << 5;
 @property (nonatomic, readonly, nonnull) TLContactShareDescriptor *contactShareDescriptor;
 @property (nonatomic, readonly) TLInvitationDescriptorStatusType answer;
 @property (nonatomic, readonly) BOOL autoAnswer;
-@property (nonatomic, readonly) TLSpace *space;
+@property (nonatomic, readonly, nonnull) TLSpace *space;
 
 @property (nonatomic, nullable) TLInvitation *invitation;
 @property (nonatomic, nullable) NSString *invitationTwincodePublicKey;
 
 - (void)onOperation;
 
-- (void)onCreateInvitationWithRequestId:(int64_t)requestId invitation:(TLInvitation *)invitation;
+- (void)onCreateInvitationWithRequestId:(int64_t)requestId invitation:(nonnull TLInvitation *)invitation;
 
 - (void)onAnswerContactShareWithErrorCode:(TLBaseServiceErrorCode)errorCode contactShareDescriptor:(nullable TLContactShareDescriptor *)contactShareDescriptor;
 
@@ -167,7 +167,7 @@ static const int ANSWER_CONTACT_SHARE_DONE = 1 << 5;
     [self stop];
 }
 
-- (void)onCreateInvitationWithRequestId:(int64_t)requestId invitation:(TLInvitation *)invitation {
+- (void)onCreateInvitationWithRequestId:(int64_t)requestId invitation:(nonnull TLInvitation *)invitation {
     DDLogVerbose(@"%@ onCreateInvitationWithRequestId:%lld invitation:%@", LOG_TAG, requestId, invitation);
     
     if ([self getOperationWithRequestId:requestId] > 0) {
@@ -182,7 +182,7 @@ static const int ANSWER_CONTACT_SHARE_DONE = 1 << 5;
     }
 }
 
-- (void)onAnswerContactShareWithErrorCode:(TLBaseServiceErrorCode)errorCode contactShareDescriptor:(TLContactShareDescriptor *)contactShareDescriptor {
+- (void)onAnswerContactShareWithErrorCode:(TLBaseServiceErrorCode)errorCode contactShareDescriptor:(nullable TLContactShareDescriptor *)contactShareDescriptor {
     DDLogVerbose(@"%@ onAnswerContactShareWithErrorCode:%d contactShareDescriptor:%@", LOG_TAG, errorCode, contactShareDescriptor);
     
     self.state |= ANSWER_CONTACT_SHARE_DONE;

@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2018-2025 twinlife SA.
+ *  Copyright (c) 2018-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -43,20 +43,20 @@ static const int GET_MEMBER_IMAGE_DONE = 1 << 3;
 
 @interface TLGetGroupMemberExecutor ()
 
-@property (nonatomic, readonly) NSUUID *memberTwincodeOutboundId;
+@property (nonatomic, readonly, nonnull) NSUUID *memberTwincodeOutboundId;
 @property (nonatomic, readonly) id<TLOriginator> owner;
 @property (nonatomic, readonly, nonnull) void (^onGetGroupMember) (TLBaseServiceErrorCode errorCode, TLGroupMember *groupMember);
 
-@property (nonatomic) TLGroupMember *groupMember;
-@property (nonatomic) TLImageId *memberAvatarId;
+@property (nonatomic, nullable) TLGroupMember *groupMember;
+@property (nonatomic, nullable) TLImageId *memberAvatarId;
 
 - (void)onTwinlifeOnline;
 
 - (void)onOperation;
 
-- (void)onGetTwincodeOutbound:(TLTwincodeOutbound *)twincodeOutbound errorCode:(TLBaseServiceErrorCode)errorCode;
+- (void)onGetTwincodeOutbound:(nullable TLTwincodeOutbound *)twincodeOutbound errorCode:(TLBaseServiceErrorCode)errorCode;
 
-- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(NSString *)errorParameter;
+- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(nullable NSString *)errorParameter;
 
 @end
 
@@ -144,7 +144,7 @@ static const int GET_MEMBER_IMAGE_DONE = 1 << 3;
     [self stop];
 }
 
-- (void)onGetTwincodeOutbound:(TLTwincodeOutbound *)twincodeOutbound errorCode:(TLBaseServiceErrorCode)errorCode {
+- (void)onGetTwincodeOutbound:(nullable TLTwincodeOutbound *)twincodeOutbound errorCode:(TLBaseServiceErrorCode)errorCode {
     DDLogVerbose(@"%@ onGetTwincodeOutbound: %@ errorCode: %d", LOG_TAG, twincodeOutbound, errorCode);
     
     if (errorCode != TLBaseServiceErrorCodeSuccess || twincodeOutbound == nil) {
@@ -160,7 +160,7 @@ static const int GET_MEMBER_IMAGE_DONE = 1 << 3;
     [self onOperation];
 }
 
-- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(NSString *)errorParameter {
+- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(nullable NSString *)errorParameter {
     DDLogVerbose(@"%@ onErrorWithOperationId: %d errorCode: %d errorParameter: %@", LOG_TAG, operationId, errorCode, errorParameter);
 
     if (operationId == GET_MEMBER_TWINCODE_OUTBOUND && (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired)) {

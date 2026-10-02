@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2020-2025 twinlife SA.
+ *  Copyright (c) 2020-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -60,7 +60,7 @@ static const int GET_RECEIVER_DONE = 1 << 3;
 @property (nonatomic) BOOL restarted;
 @property (nonatomic) BOOL stopped;
 
-@property (nonatomic, readonly) TLGetPushNotificationContentExecutorTwinmeContextDelegate *twinmeContextDelegate;
+@property (nonatomic, readonly, nonnull) TLGetPushNotificationContentExecutorTwinmeContextDelegate *twinmeContextDelegate;
 
 - (void)onTwinlifeReady;
 
@@ -70,7 +70,7 @@ static const int GET_RECEIVER_DONE = 1 << 3;
 
 - (void)onOperation;
 
-- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(NSString *)errorParameter;
+- (void)onErrorWithOperationId:(int)operationId errorCode:(TLBaseServiceErrorCode)errorCode errorParameter:(nullable NSString *)errorParameter;
 
 @end
 

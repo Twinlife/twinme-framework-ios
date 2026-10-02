@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2015-2025 twinlife SA.
+ *  Copyright (c) 2015-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -107,7 +107,8 @@ static const int DELETE_OLD_IMAGE_DONE = 1 << 13;
 @implementation TLUpdateProfileExecutor
 
 - (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId profile:(nonnull TLProfile *)profile updateMode:(TLProfileUpdateMode)updateMode name:(nonnull NSString *)name avatar:(nonnull UIImage *)avatar largeAvatar:(nullable UIImage *)largeAvatar description:(nullable NSString *)description capabilities:(nullable TLCapabilities*)capabilities {
-    
+    DDLogVerbose(@"%@ initWithTwinmeContext: %@ requestId: %lld profile: %@ updateMode: %d name: %@", LOG_TAG, twinmeContext, requestId, profile, (int)updateMode, name);
+
     self = [super initWithTwinmeContext:twinmeContext requestId:requestId timeout:DEFAULT_TIMEOUT];
     
     if (self) {
