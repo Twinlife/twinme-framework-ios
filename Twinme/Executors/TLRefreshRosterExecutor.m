@@ -138,11 +138,11 @@ static const int GET_PEER_TWINCODE_DONE = 1 << 5;
     //
     // Step 2: get the list of members of the secure roster.
     //
-    if (self.rosterId != nil) {
+    if (self.rosterId != nil && self.groupTwincode) {
         if ((self.state & REFRESH_ROSTER) == 0) {
             self.state |= REFRESH_ROSTER;
             DDLogVerbose(@"%@ listRosterWithRosterId: %@", LOG_TAG, self.rosterId);
-            [[self.twinmeContext getSecureRosterService] listRosterWithRosterId:self.rosterId afterCreationTime:0 complete:^(TLBaseServiceErrorCode errorCode, TLSecureRoster *secureRoster) {
+            [[self.twinmeContext getSecureRosterService] listRosterWithRosterId:self.rosterId signingTwincode:self.groupTwincode afterCreationTime:0 complete:^(TLBaseServiceErrorCode errorCode, TLSecureRoster *secureRoster) {
                 [self onListRoster:errorCode secureRoster:secureRoster];
             }];
             return;
@@ -180,7 +180,7 @@ static const int GET_PEER_TWINCODE_DONE = 1 << 5;
     //
     // Step 4: refresh the conversations representing group members.
     //
-    if (self.rosterId != nil) {
+    if (self.state & REFRESH_ROSTER_DONE) {
         [[self.twinmeContext getConversationService] refreshWithGroup:self.group members:self.members memberTwincodes:self.memberTwincodes];
         [self.group markMemberRefreshedWithTwinmeContext:self.twinmeContext];
     }
@@ -294,6 +294,7 @@ static const int GET_PEER_TWINCODE_DONE = 1 << 5;
         // If the group twincode or secure roster are not found, the group must be deleted.
         [self.twinmeContext deleteGroupWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] group:self.group];
     }
+    self.consumer(errorCode);
 
     [super onErrorWithOperationId:operationId errorCode:errorCode errorParameter:errorParameter];
 }

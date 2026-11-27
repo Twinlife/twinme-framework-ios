@@ -184,7 +184,11 @@
             self.properties = [[NSMutableDictionary alloc] init];
         }
 
-        [self.properties setObject:value forKey:name];
+        if (value) {
+            [self.properties setObject:value forKey:name];
+        } else {
+            [self.properties removeObjectForKey:name];
+        }
     }
 
     // We must use an action to save the object to make sure we wait for the onTwinlifeReady().

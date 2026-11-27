@@ -31,7 +31,6 @@
 #import <Twinlife/TLJobService.h>
 #import <Twinlife/TLImageService.h>
 #import <Twinlife/TLQueue.h>
-#import <Twinlife/TLFilter.h>
 #import <Twinlife/TLConfigIdentifier.h>
 
 #import "TLTwinmeConfiguration.h"
@@ -49,7 +48,6 @@
 #import "TLGroupMember.h"
 #import "TLInvitation.h"
 #import "TLInvocation.h"
-#import "TLInvitation.h"
 #import "TLPushNotificationContent.h"
 #import "TLRoomCommand.h"
 #import "TLAccountMigration.h"
@@ -110,6 +108,9 @@
 #import "TLConferenceOrchestrator.h"
 #import "TLSecureRosterOrchestrator.h"
 #import "TLConversationOrchestrator.h"
+#import "TLAuthenticatorOrchestrator.h"
+#import "TLAuthenticator.h"
+#import "TLAuthenticatorProtocol.h"
 
 #define TWINME_VERSION @TWINME_FRAMEWORK_VERSION
 
@@ -117,10 +118,7 @@
 #define TWINME_CONTEXT_PROFILE_CONTEXT_NAME @"profile"
 #define TWINME_CONTEXT_LEVELS_CONTEXT_NAME @"levels"
 
-#define TWINME_CONTEXT_CALL_ACTION [NSString stringWithFormat:@"call.%@",[TLTwinlife TWINLIFE_DOMAIN]]
 #define TWINME_CONTEXT_INVITE_ACTION [NSString stringWithFormat:@"invite.%@",[TLTwinlife TWINLIFE_DOMAIN]]
-#define TWINME_CONTEXT_DATE_CARD_ACTION [NSString stringWithFormat:@"date.card.%@",[TLTwinlife TWINLIFE_DOMAIN]]
-#define TWINME_CONTEXT_PRIVILEGE_CARD_ACTION [NSString stringWithFormat:@"privilege.card.%@",[TLTwinlife TWINLIFE_DOMAIN]]
 
 #define SPACE_PREFERENCES @"spaces"
 #define DEFAULT_SPACE_ID @"defaultSpaceId"
@@ -194,7 +192,6 @@ static const BOOL ENABLE_REPORT_LOCATION = NO;
 @property BOOL hasSpaces;
 @property (readonly) BOOL enableCaches;
 @property (readonly) BOOL enableReports;
-@property (readonly) BOOL enableSpaces;
 @property (readonly) BOOL enableSetup;
 @property NSTimeInterval refreshBadgeDelay;
 @property TLSpace *currentSpace;
@@ -220,6 +217,7 @@ static const BOOL ENABLE_REPORT_LOCATION = NO;
 @property (nonatomic, readonly, nonnull) TLConferenceOrchestrator *conferenceOrchestrator;
 @property (nonatomic, readonly, nonnull) TLSecureRosterOrchestrator *secureRosterOrchestrator;
 @property (nonatomic, readonly, nonnull) TLConversationOrchestrator *conversationOrchestrator;
+@property (nonatomic, readonly, nonnull) TLAuthenticatorOrchestrator *authenticatorOrchestrator;
 
 
 - (void)onIncomingPeerConnectionWithPeerConnectionId:(NSUUID *)peerConnectionId peerId:(NSString *)peerId offer:(nonnull TLOffer *)offer;
@@ -433,24 +431,9 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     return TWINME_CONTEXT_LEVELS_CONTEXT_NAME;
 }
 
-+ (NSString *)CALL_ACTION {
-    
-    return TWINME_CONTEXT_CALL_ACTION;
-}
-
 + (NSString *)INVITE_ACTION {
     
     return TWINME_CONTEXT_INVITE_ACTION;
-}
-
-+ (NSString *)DATE_CARD_ACTION {
-    
-    return TWINME_CONTEXT_DATE_CARD_ACTION;
-}
-
-+ (NSString *)PRIVILEGE_CARD_ACTION {
-    
-    return TWINME_CONTEXT_PRIVILEGE_CARD_ACTION;
 }
 
 + (BOOL)ENABLE_REPORT_LOCATION {
@@ -486,7 +469,6 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
         _enableCaches = configuration.enableCaches;
         _enableInvocations = configuration.enableInvocations;
         _enableReports = configuration.enableReports;
-        _enableSpaces = configuration.enableSpaces;
         _enableSetup = configuration.enableSetup;
         _refreshBadgeDelay = configuration.refreshBadgeDelay;
         // Migrate the default space ID configuration from the application NSDefaults to the
@@ -501,6 +483,7 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
         _conferenceOrchestrator = [[TLConferenceOrchestrator alloc] initWithTwinmeContext:self];
         _secureRosterOrchestrator = [[TLSecureRosterOrchestrator alloc] initWithTwinmeContext:self];
         _conversationOrchestrator = [[TLConversationOrchestrator alloc] initWithTwinmeContext:self];
+        _authenticatorOrchestrator = [[TLAuthenticatorOrchestrator alloc] initWithTwinmeContext:self];
         
         _pendingActions = [[TLQueue alloc] initWithComparator:^NSComparisonResult(id<NSObject> obj1, id<NSObject> obj2) {
             TLTwinmeAction *action1 = (TLTwinmeAction *)obj1;
@@ -633,7 +616,7 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
 - (nonnull TLFindResult *)getReceiverWithTwincodeInboundId:(nonnull NSUUID *)twincodeInboundId {
     DDLogVerbose(@"%@ getReceiverWithTwincodeInboundId: %@", LOG_TAG, twincodeInboundId);
     
-    NSArray *factories = [NSArray arrayWithObjects: [TLContact FACTORY], [TLProfile FACTORY], [TLGroup FACTORY], [TLInvitation FACTORY], [TLCallReceiver FACTORY], [TLAccountMigration FACTORY], nil];
+    NSArray *factories = [NSArray arrayWithObjects: [TLContact FACTORY], [TLProfile FACTORY], [TLGroup FACTORY], [TLInvitation FACTORY], [TLCallReceiver FACTORY], [TLAccountMigration FACTORY], [TLAuthenticator FACTORY], nil];
 
     return [[self getRepositoryService] findObjectWithInboundId:YES uuid:twincodeInboundId factories:factories];
 }
@@ -783,9 +766,8 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
 - (void)deleteProfileWithRequestId:(int64_t)requestId profile:(TLProfile *)profile {
     DDLogVerbose(@"%@ deleteProfileWithRequestId: %lld profile: %@", LOG_TAG, requestId, profile);
     
-    TLDeleteProfileExecutor *deleteProfileExecutor = [[TLDeleteProfileExecutor alloc] initWithTwinmeContext:self requestId:requestId profile:profile timeout:DBL_MAX withBlock:^(TLBaseServiceErrorCode errorCode, NSUUID *profileId) {
-        [self onDeleteProfileWithRequestId:requestId profileId:profileId];
-    }];
+    // The executor reports the deletion with onDeleteProfileWithRequestId:profileId: when the object is deleted.
+    TLDeleteProfileExecutor *deleteProfileExecutor = [[TLDeleteProfileExecutor alloc] initWithTwinmeContext:self requestId:requestId profile:profile timeout:DBL_MAX];
     dispatch_async([self.twinlife twinlifeQueue], ^{
         [deleteProfileExecutor start];
     });
@@ -1336,12 +1318,79 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
 
 - (void)onDeleteInvitationWithRequestId:(int64_t)requestId invitationId:(NSUUID *)invitationId {
     DDLogVerbose(@"%@ onDeleteInvitationWithRequestId: %lld invitationId: %@", LOG_TAG, requestId, invitationId);
-    
+
     for (id delegate in self.delegates) {
         if ([delegate respondsToSelector:@selector(onDeleteInvitationWithRequestId:invitationId:)]) {
             id<TLTwinmeContextDelegate> lDelegate = delegate;
             dispatch_async([self.twinlife twinlifeQueue], ^{
                 [lDelegate onDeleteInvitationWithRequestId:requestId invitationId:invitationId];
+            });
+        }
+    }
+}
+
+#pragma mark - Authenticator management
+
+//
+// Authenticator management
+//
+
+- (nullable TLAuthenticatorRequest *)getAuthenticateRequestWithRequestId:(nonnull NSString *)requestId {
+    DDLogVerbose(@"%@ getAuthenticateRequestWithRequestId: %@", LOG_TAG, requestId);
+
+    return [self.authenticatorOrchestrator getAuthRequestWithRequestId:requestId];
+}
+
+- (void)createAuthenticatorWithRequestId:(nonnull NSString *)authRequestId challengeCode:(nonnull NSString *)challengeCode withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLAuthenticator * _Nullable authenticator))block {
+    DDLogVerbose(@"%@ createAuthenticatorWithRequestId: %@", LOG_TAG, authRequestId);
+
+    [self.authenticatorOrchestrator createAuthenticatorWithRequestId:authRequestId challengeCode:challengeCode withBlock:block];
+}
+
+- (void)declineAuthenticatorWithRequestId:(nonnull NSString *)authRequestId {
+    DDLogVerbose(@"%@ declineAuthenticatorWithRequestId: %@", LOG_TAG, authRequestId);
+
+    [self.authenticatorOrchestrator declineAuthenticatorWithRequestId:authRequestId];
+}
+
+- (void)deleteAuthenticatorWithRequestId:(int64_t)requestId authenticator:(nonnull TLAuthenticator *)authenticator {
+    DDLogVerbose(@"%@ deleteAuthenticatorWithRequestId: %lld authenticator: %@", LOG_TAG, requestId, authenticator);
+
+    [self.authenticatorOrchestrator deleteAuthenticatorWithRequestId:requestId authenticator:authenticator];
+}
+
+- (void)authenticateWithRequestId:(nonnull NSString *)authRequestId challengeCode:(nonnull NSString *)challengeCode withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLAuthenticator * _Nullable authenticator))block {
+    DDLogVerbose(@"%@ authenticateWithRequestId: %@", LOG_TAG, authRequestId);
+
+    [self.authenticatorOrchestrator authenticateWithRequestId:authRequestId challengeCode:challengeCode withBlock:block];
+}
+
+- (void)findAuthenticatorsWithFilter:(nonnull TLFilter *)filter withBlock:(nonnull void (^)(NSMutableArray<TLAuthenticator *> * _Nonnull list))block {
+    DDLogVerbose(@"%@ findAuthenticatorsWithFilter: %@", LOG_TAG, filter);
+
+    dispatch_async(self.twinlife.twinlifeQueue, ^{
+        TLRepositoryService *repositoryService = [self getRepositoryService];
+
+        [repositoryService listObjectsWithFactory:[TLAuthenticator FACTORY] filter:filter withBlock:^(TLBaseServiceErrorCode errorCode, NSArray<id<TLRepositoryObject>> *list) {
+            NSMutableArray<TLAuthenticator *> *result = [[NSMutableArray alloc] initWithCapacity:list.count];
+            for (id<TLRepositoryObject> object in list) {
+                if ([(NSObject *)object isKindOfClass:[TLAuthenticator class]]) {
+                    [result addObject:(TLAuthenticator *)object];
+                }
+            }
+            block(result);
+        }];
+    });
+}
+
+- (void)onDeleteAuthenticatorWithRequestId:(int64_t)requestId authenticatorId:(nonnull NSUUID *)authenticatorId {
+    DDLogVerbose(@"%@ onDeleteAuthenticatorWithRequestId: %lld authenticatorId: %@", LOG_TAG, requestId, authenticatorId);
+
+    for (id delegate in self.delegates) {
+        if ([delegate respondsToSelector:@selector(onDeleteAuthenticatorWithRequestId:authenticatorId:)]) {
+            id<TLTwinmeContextDelegate> lDelegate = delegate;
+            dispatch_async([self.twinlife twinlifeQueue], ^{
+                [lDelegate onDeleteAuthenticatorWithRequestId:requestId authenticatorId:authenticatorId];
             });
         }
     }
@@ -1779,7 +1828,7 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
             getSpacesExecutor = self.executors[@"TLGetSpacesExecutor"];
             created = getSpacesExecutor ? NO : YES;
             if (created) {
-                getSpacesExecutor = (TLExecutor *)[[TLGetSpacesExecutor alloc] initWithTwinmeContext:self requestId:0 enableSpaces:self.enableSpaces];
+                getSpacesExecutor = (TLExecutor *)[[TLGetSpacesExecutor alloc] initWithTwinmeContext:self requestId:0];
                 self.executors[@"TLGetSpacesExecutor"] = getSpacesExecutor;
             }
         }
@@ -2223,11 +2272,8 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     
     NSMutableArray<TLNotification *> *notifications = [[self.twinlife getNotificationService] getPendingNotificationsWithSubject:conversation.subject];
     
-    for (TLNotification *notif in notifications) {
-        TLNotification *notification = (TLNotification *)notif;
-        
-        if (!notification.acknowledged && (notification.notificationType == TLNotificationTypeNewTextMessage || notification.notificationType == TLNotificationTypeNewImageMessage || notification.notificationType == TLNotificationTypeNewAudioMessage || notification.notificationType == TLNotificationTypeNewVideoMessage || notification.notificationType == TLNotificationTypeNewFileMessage || notification.notificationType == TLNotificationTypeNewGroupInvitation || notification.notificationType == TLNotificationTypeNewGroupJoined || notification.notificationType == TLNotificationTypeNewGeolocation || notification.notificationType == TLNotificationTypeResetConversation || notification.notificationType == TLNotificationTypeUpdatedAnnotation || notification.notificationType == TLNotificationTypeNewContactShare || notification.notificationType == TLNotificationTypeNewPollMessage)) {
-            
+    for (TLNotification *notification in notifications) {
+        if (!notification.acknowledged && [self isAcknowledgeableWithNotificationType:notification.notificationType]) {
             [self acknowledgeNotificationWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] notification:notification];
         }
     }
@@ -2838,6 +2884,7 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
     [self.conferenceOrchestrator onTwinlifeReady];
     [self.secureRosterOrchestrator onTwinlifeReady];
     [self.conversationOrchestrator onTwinlifeReady];
+    [self.authenticatorOrchestrator onTwinlifeReady];
 
     
     // Update the status at the same time.
@@ -3144,6 +3191,42 @@ TL_CREATE_ASSERT_POINT(INCOMING_PEER_CONNECTION, 3004)
         self.requestIds[[NSNumber numberWithLongLong:requestId]] = [NSNumber numberWithInt:operationId];
     }
     return requestId;
+}
+
+/// Check if a notification type can be acknowledged. Acknowledged notifications are canceled
+/// when the user taps the notification or opens its conversation.
+/// Must be kept in sync with Android's NotificationType.isAcknowledgeable().
+- (BOOL)isAcknowledgeableWithNotificationType:(TLNotificationType)notificationType {
+    DDLogVerbose(@"%@ isAcknowledgeableWithNotificationType: %d", LOG_TAG, notificationType);
+    
+    // No default case: the compiler warns when a new notification type is not handled.
+    switch (notificationType) {
+        case TLNotificationTypeNewTextMessage:
+        case TLNotificationTypeNewAudioMessage:
+        case TLNotificationTypeNewImageMessage:
+        case TLNotificationTypeNewVideoMessage:
+        case TLNotificationTypeNewFileMessage:
+        case TLNotificationTypeNewGeolocation:
+        case TLNotificationTypeNewGroupInvitation:
+        case TLNotificationTypeUpdatedContact:
+        case TLNotificationTypeUpdatedAvatarContact:
+        case TLNotificationTypeNewContact:
+        case TLNotificationTypeNewGroupJoined:
+        case TLNotificationTypeResetConversation:
+        case TLNotificationTypeUpdatedAnnotation:
+        case TLNotificationTypeNewPollMessage:
+        case TLNotificationTypeNewContactShare:
+        case TLNotificationTypeNewContactInvitation:
+            return YES;
+            
+        case TLNotificationTypeUnknown:
+        case TLNotificationTypeDeletedContact:
+        case TLNotificationTypeMissedAudioCall:
+        case TLNotificationTypeMissedVideoCall:
+        case TLNotificationTypeDeletedGroup:
+            return NO;
+    }
+    return NO;
 }
 
 @end

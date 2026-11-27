@@ -34,13 +34,15 @@ static const int ddLogLevel = DDLogLevelWarning;
 // Executor and delegates are running in the twinlife serial queue provided by the twinlife library
 // Executor and delegates are retained between start() and stop() calls
 //
-// version: 1.7
+// version: 1.8
 //
 
 static const int DELETE_GROUP_TWINCODE = 1 << (TL_DELETE_OBJECT_LAST_STATE_BIT + 1);
 static const int DELETE_GROUP_TWINCODE_DONE = 1 << (TL_DELETE_OBJECT_LAST_STATE_BIT + 2);
 static const int DELETE_GROUP_ROSTER = (1 << (TL_DELETE_OBJECT_LAST_STATE_BIT + 3));
 static const int DELETE_GROUP_ROSTER_DONE = (1 << (TL_DELETE_OBJECT_LAST_STATE_BIT + 4));
+static const int DELETE_GROUP_IMAGE = (1 << (TL_DELETE_OBJECT_LAST_STATE_BIT + 5));
+static const int DELETE_GROUP_IMAGE_DONE = (1 << (TL_DELETE_OBJECT_LAST_STATE_BIT + 6));
 
 //
 // Interface(): TLDeleteGroupExecutor
@@ -48,8 +50,9 @@ static const int DELETE_GROUP_ROSTER_DONE = (1 << (TL_DELETE_OBJECT_LAST_STATE_B
 
 @interface TLDeleteGroupExecutor()
 
-@property (nonatomic, readonly, nonnull) NSUUID *groupTwincodeFactoryId;
+@property (nonatomic, readonly, nullable) NSUUID *groupTwincodeFactoryId;
 @property (nonatomic, readonly, nullable) TLRosterId *rosterId;
+@property (nonatomic, readonly, nullable) TLImageId *groupAvatarId;
 
 - (void)onTwinlifeOnline;
 
@@ -78,7 +81,10 @@ static const int DELETE_GROUP_ROSTER_DONE = (1 << (TL_DELETE_OBJECT_LAST_STATE_B
     self = [super initWithTwinmeContext:twinmeContext requestId:requestId object:group invocationId:nil timeout:timeout];
     if (self) {
         _groupTwincodeFactoryId = group.groupTwincodeFactoryId;
+
+        // The group roster and the group avatar are owned by the group creator: delete them only when we are the owner.
         _rosterId = _groupTwincodeFactoryId ? [group secureRosterId] : nil;
+        _groupAvatarId = _groupTwincodeFactoryId ? group.groupAvatarId : nil;
     }
     return self;
 }
@@ -95,6 +101,9 @@ static const int DELETE_GROUP_ROSTER_DONE = (1 << (TL_DELETE_OBJECT_LAST_STATE_B
         if ((self.state & DELETE_GROUP_TWINCODE) != 0 && (self.state & DELETE_GROUP_TWINCODE_DONE) == 0) {
             self.state &= ~DELETE_GROUP_TWINCODE;
         }
+        if ((self.state & DELETE_GROUP_IMAGE) != 0 && (self.state & DELETE_GROUP_IMAGE_DONE) == 0) {
+            self.state &= ~DELETE_GROUP_IMAGE;
+        }
     }
     [super onTwinlifeOnline];
 }
@@ -102,6 +111,9 @@ static const int DELETE_GROUP_ROSTER_DONE = (1 << (TL_DELETE_OBJECT_LAST_STATE_B
 - (void)onFinishDeleteWithObject:(nonnull TLTwinmeObject *)object {
     DDLogVerbose(@"%@ onFinishDeleteWithObject: %@", LOG_TAG, object);
 
+    if ([object isKindOfClass:[TLGroup class]]) {
+        ((TLGroup *)object).isDeleted = YES;
+    }
     [self.twinmeContext onDeleteGroupWithRequestId:self.requestId groupId:object.uuid];
 }
 
@@ -112,6 +124,9 @@ static const int DELETE_GROUP_ROSTER_DONE = (1 << (TL_DELETE_OBJECT_LAST_STATE_B
         return;
     }
     
+    //
+    // Step 1: delete the group secure roster if we are the owner.
+    //
     if (self.rosterId) {
         if ((self.state & DELETE_GROUP_ROSTER) == 0) {
             self.state |= DELETE_GROUP_ROSTER;
@@ -126,7 +141,7 @@ static const int DELETE_GROUP_ROSTER_DONE = (1 << (TL_DELETE_OBJECT_LAST_STATE_B
     }
 
     //
-    // Step 1: delete the group twincode if we are the owner.
+    // Step 2: delete the group twincode if we are the owner.
     //
     if (self.groupTwincodeFactoryId) {
         if ((self.state & DELETE_GROUP_TWINCODE) == 0) {
@@ -145,16 +160,46 @@ static const int DELETE_GROUP_ROSTER_DONE = (1 << (TL_DELETE_OBJECT_LAST_STATE_B
         }
     }
 
+    //
+    // Step 3: delete the group avatar image if we are the owner (the base executor deletes our member identity avatar).
+    //
+    if (self.groupAvatarId) {
+        if ((self.state & DELETE_GROUP_IMAGE) == 0) {
+            self.state |= DELETE_GROUP_IMAGE;
+
+            DDLogVerbose(@"%@ deleteImageWithImageId: %@", LOG_TAG, self.groupAvatarId);
+            TLImageService *imageService = [self.twinmeContext getImageService];
+            [imageService deleteImageWithImageId:self.groupAvatarId withBlock:^(TLBaseServiceErrorCode errorCode, TLImageId *imageId) {
+                self.state |= DELETE_GROUP_IMAGE_DONE;
+                [self onOperation];
+            }];
+            return;
+        }
+        if ((self.state & DELETE_GROUP_IMAGE_DONE) == 0) {
+            return;
+        }
+    }
+
+    //
+    // Step 4: unbind the member inbound twincode, delete the member twincode, the identity image and the object.
+    //
     [super onOperation];
 }
 
 - (void)onDeleteSecureRoster:(TLBaseServiceErrorCode)errorCode {
     DDLogVerbose(@"%@ onDeleteSecureRoster: %d", LOG_TAG, errorCode);
-    
-    if (errorCode != TLBaseServiceErrorCodeSuccess) {
-        
+
+    // Wait for reconnection and retry the roster deletion (see onTwinlifeOnline).
+    if (errorCode == TLBaseServiceErrorCodeTwinlifeOffline) {
         [self onErrorWithOperationId:DELETE_GROUP_ROSTER errorCode:errorCode errorParameter:nil];
         return;
+    }
+
+    // The roster deletion must not prevent the group deletion: the roster is already gone (ITEM_NOT_FOUND, EXPIRED),
+    // we are not allowed to delete it (NO_PERMISSION).
+    // In every case continue with the group deletion.
+    if (errorCode != TLBaseServiceErrorCodeSuccess) {
+        DDLogWarn(@"%@ deleteRoster %@ failed: %d, ignoring", LOG_TAG, self.rosterId, errorCode);
     }
 
     self.state |= DELETE_GROUP_ROSTER_DONE;
@@ -185,11 +230,6 @@ static const int DELETE_GROUP_ROSTER_DONE = (1 << (TL_DELETE_OBJECT_LAST_STATE_B
 
             case DELETE_GROUP_TWINCODE:
                 self.state |= DELETE_GROUP_TWINCODE_DONE;
-                [self onOperation];
-                return;
-
-            case DELETE_GROUP_ROSTER:
-                self.state |= DELETE_GROUP_ROSTER_DONE;
                 [self onOperation];
                 return;
 

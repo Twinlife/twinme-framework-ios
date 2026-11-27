@@ -26,7 +26,7 @@ static const int ddLogLevel = DDLogLevelWarning;
 // Executor and delegates are running in the twinlife serial queue provided by the twinlife library
 // Executor and delegates are retained between start() and stop() calls
 //
-// version: 1.10
+// version: 1.11
 //
 
 //
@@ -39,7 +39,7 @@ static const int ddLogLevel = DDLogLevelWarning;
 
 @implementation TLDeleteProfileExecutor
 
-- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId profile:(nonnull TLProfile *)profile timeout:(NSTimeInterval)timeout withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, NSUUID * _Nullable profileId))block {
+- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId profile:(nonnull TLProfile *)profile timeout:(NSTimeInterval)timeout {
     DDLogVerbose(@"%@ initWithTwinmeContext: %@ requestId: %lld profile: %@", LOG_TAG, twinmeContext, requestId, profile);
     
     return [super initWithTwinmeContext:twinmeContext requestId:requestId object:profile invocationId:nil timeout:timeout];

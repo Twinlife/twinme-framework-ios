@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2015-2024 twinlife SA.
+ *  Copyright (c) 2015-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -24,6 +24,7 @@ typedef NS_OPTIONS(NSInteger, TLConferenceEvent) {
 @class TLCallReceiver;
 @class TLAttributeNameValue;
 @class TLAccountMigration;
+@class TLAuthenticatorRequest;
 @protocol TLOriginator;
 
 @protocol TLNotificationCenter <NSObject>
@@ -55,5 +56,10 @@ typedef NS_OPTIONS(NSInteger, TLConferenceEvent) {
 @optional
 
 - (void)onConferenceEventWithConference:(nonnull TLCallReceiver *)conference event:(TLConferenceEvent)event date:(int64_t)date;
+
+/// A bind or authenticate request was received from a service: post a notification so that the user can
+/// enter the challenge code shared with the service and accept or decline the request.  The challenge
+/// code is never passed through the signaling server.
+- (void)onAuthenticateRequestWithRequest:(nonnull TLAuthenticatorRequest *)request;
 
 @end

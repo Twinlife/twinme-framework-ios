@@ -29,7 +29,6 @@
 #import "TLAbstractTwinmeExecutor.h"
 #import "TLCreateGroupExecutor.h"
 #import "TLDeleteGroupExecutor.h"
-#import "TLTwinmeAttributes.h"
 
 #if 0
 static const int ddLogLevel = DDLogLevelVerbose;

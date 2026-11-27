@@ -117,11 +117,8 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 17;
         _group = group;
         _groupName = name;
         
-        _groupAvatar = groupAvatar;
         _groupDescription = groupDescription;
         _groupCapabilities = groupCapabilities ? groupCapabilities.attributeValue : nil;
-        _groupLargeAvatar = groupLargeAvatar;
-        _oldGroupAvatarId = group.groupAvatarId;
         _space = group.space;
         _oldSpace = _space;
         _identityToCopyAvatarId = nil;
@@ -134,15 +131,24 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 17;
         _memberTwincodeOutbound = group.twincodeOutbound;
         _groupTwincodeOutbound = group.groupTwincodeOutbound;
 
-        if ([group isOwner]) {
+        if ([group isOwner] && _groupTwincodeOutbound) {
+            // The old group image is deleted only when a new image is created to replace it.
+            _groupAvatar = groupAvatar;
+            _groupLargeAvatar = groupLargeAvatar;
+            _oldGroupAvatarId = updateAvatar ? group.groupAvatarId : nil;
             _updateGroupTwincode = updateAvatar | updateGroupName | updateGroupDescription | updateGroupCapabilities;
         } else {
+            // Not the group owner: the name and description are local to the device and
+            // we must neither create a new group image nor delete the image of the group.
+            _groupAvatar = nil;
+            _groupLargeAvatar = nil;
+            _oldGroupAvatarId = nil;
             group.objectDescription = groupDescription;
             group.name = name;
             _updateGroupTwincode = NO;
         }
         
-        _createGroupImage = groupLargeAvatar != nil;
+        _createGroupImage = updateAvatar;
         _createMemberImage = NO;
         _updatePrivateIdentity = NO;
     }
@@ -158,7 +164,9 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 17;
         _profileAvatar = profileAvatar;
         _profileLargeAvatar = profileLargeAvatar;
         _memberAvatarId = nil;
-        _oldMemberAvatarId = group.identityAvatarId;
+
+        // The old identity image is deleted only when a new image is created to replace it.
+        _oldMemberAvatarId = profileAvatar ? group.identityAvatarId : nil;
         _space = group.space;
         _oldSpace = _space;
         _memberTwincodeOutbound = group.twincodeOutbound;
@@ -171,7 +179,7 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 17;
         } else {
             _profileName = nil;
         }
-        _createMemberImage = profileLargeAvatar != nil;
+        _createMemberImage = profileAvatar != nil;
         _createGroupImage = NO;
         _updatePrivateIdentity = _createMemberImage || updateName;
         _updateGroupTwincode = NO;
@@ -213,7 +221,7 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 17;
         _profileAvatar = nil;
         _profileLargeAvatar = nil;
         _memberAvatarId = nil;
-        _oldMemberAvatarId = group.identityAvatarId;
+        _oldMemberAvatarId = identityAvatarId ? group.identityAvatarId : nil;
         _space = group.space;
         _oldSpace = _space;
         _memberTwincodeOutbound = group.twincodeOutbound;
@@ -375,7 +383,7 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 17;
     //
     // Step 2: update the member's profile name and avatar.
     //
-    if (self.updatePrivateIdentity) {
+    if (self.memberTwincodeOutbound && self.updatePrivateIdentity) {
     
         if ((self.state & UPDATE_MEMBER_TWINCODE_OUTBOUND) == 0) {
             self.state |= UPDATE_MEMBER_TWINCODE_OUTBOUND;
@@ -416,26 +424,7 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 17;
     }
 
     //
-    // Invoke the group members to notify them about the change.
-    //
-    if (self.refreshMembers && self.refreshAttributes && self.memberTwincodeOutbound && self.refreshMembers.count > 0) {
-        if ((self.state & INVOKE_TWINCODE_OUTBOUND) == 0) {
-            self.state |= INVOKE_TWINCODE_OUTBOUND;
-            
-            TLTwincodeOutbound *peerTwincode = self.refreshMembers[0];
-            [[self.twinmeContext getTwincodeOutboundService] secureInvokeTwincodeWithTwincode:self.memberTwincodeOutbound senderTwincode:self.memberTwincodeOutbound receiverTwincode:peerTwincode options:TLInvokeTwincodeWakeup action:[TLPairProtocol ACTION_PAIR_REFRESH] attributes:self.refreshAttributes withBlock:^(TLBaseServiceErrorCode errorCode, NSUUID *invocationId) {
-                [self onInvokeTwincode:invocationId errorCode:errorCode];
-            }];
-            return;
-        }
-
-        if ((self.state & INVOKE_TWINCODE_OUTBOUND_DONE) == 0) {
-            return;
-        }
-    }
-
-    //
-    // Step 4: delete the old avatar image..
+    // Step 4a: delete the old group image.
     //
     if (self.oldGroupAvatarId && self.createGroupImage) {
     
@@ -454,7 +443,7 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 17;
     }
     
     //
-    // Step 4: delete the old avatar image..
+    // Step 4b: delete the old identity image.
     //
     if (self.oldMemberAvatarId && self.createMemberImage) {
     
@@ -472,6 +461,25 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 17;
         }
     }
     
+    //
+    // Step 5: invoke the group members to notify them about the change.
+    //
+    if (self.refreshMembers && self.refreshAttributes && self.memberTwincodeOutbound && self.refreshMembers.count > 0) {
+        if ((self.state & INVOKE_TWINCODE_OUTBOUND) == 0) {
+            self.state |= INVOKE_TWINCODE_OUTBOUND;
+            
+            TLTwincodeOutbound *peerTwincode = self.refreshMembers[0];
+            [[self.twinmeContext getTwincodeOutboundService] secureInvokeTwincodeWithTwincode:self.memberTwincodeOutbound senderTwincode:self.memberTwincodeOutbound receiverTwincode:peerTwincode options:TLInvokeTwincodeWakeup action:[TLPairProtocol ACTION_PAIR_REFRESH] attributes:self.refreshAttributes withBlock:^(TLBaseServiceErrorCode errorCode, NSUUID *invocationId) {
+                [self onInvokeTwincode:invocationId errorCode:errorCode];
+            }];
+            return;
+        }
+
+        if ((self.state & INVOKE_TWINCODE_OUTBOUND_DONE) == 0) {
+            return;
+        }
+    }
+
     //
     // Last Step
     //
@@ -557,7 +565,7 @@ static const int INVOKE_TWINCODE_OUTBOUND_DONE = 1 << 17;
     DDLogVerbose(@"%@ onUpdateMemberTwincodeOutbound: %@ errorCode: %d", LOG_TAG, twincodeOutbound, errorCode);
     
     if (errorCode != TLBaseServiceErrorCodeSuccess || !twincodeOutbound) {
-        [self onErrorWithOperationId:UPDATE_GROUP_TWINCODE_OUTBOUND errorCode:errorCode errorParameter:nil];
+        [self onErrorWithOperationId:UPDATE_MEMBER_TWINCODE_OUTBOUND errorCode:errorCode errorParameter:nil];
         return;
     }
 

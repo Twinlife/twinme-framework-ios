@@ -241,7 +241,7 @@
         self.properties = [[NSMutableDictionary alloc] init];
     }
 
-    [self.properties setObject:name forKey:[NSString stringWithFormat:@"%lld", value]];
+    [self.properties setObject:[NSString stringWithFormat:@"%lld", value] forKey:name];
 }
 
 - (void)removeWithName:(nonnull NSString *)name {

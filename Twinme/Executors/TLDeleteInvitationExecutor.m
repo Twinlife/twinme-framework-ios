@@ -13,6 +13,7 @@
 #import <Twinlife/TLRepositoryService.h>
 #import <Twinlife/TLTwincodeOutboundService.h>
 #import <Twinlife/TLTwincodeInboundService.h>
+#import <Twinlife/TLInvitationCode.h>
 #import <Twinlife/TLTwincodeFactoryService.h>
 #import <Twinlife/TLImageService.h>
 #import <Twinlife/TLConversationService.h>
@@ -32,11 +33,13 @@ static const int ddLogLevel = DDLogLevelWarning;
 // Executor and delegates are running in the twinlife serial queue provided by the twinlife library
 // Executor and delegates are retained between start() and stop() calls
 //
-// version: 1.8
+// version: 1.9
 //
 
 static const int DELETE_INVITATION_DESCRIPTOR = 1 << (TL_DELETE_OBJECT_LAST_STATE_BIT + 1);
 static const int DELETE_INVITATION_DESCRIPTOR_DONE = 1 << (TL_DELETE_OBJECT_LAST_STATE_BIT + 2);
+static const int DELETE_INVITATION_CODE = 1 << (TL_DELETE_OBJECT_LAST_STATE_BIT + 3);
+static const int DELETE_INVITATION_CODE_DONE = 1 << (TL_DELETE_OBJECT_LAST_STATE_BIT + 4);
 
 //
 // Interface(): TLDeleteInvitationExecutor
@@ -47,17 +50,19 @@ static const int DELETE_INVITATION_DESCRIPTOR_DONE = 1 << (TL_DELETE_OBJECT_LAST
 @interface TLDeleteInvitationExecutor()
 
 @property (nonatomic, readonly, nonnull) TLInvitation *invitation;
-@property (nonatomic, readonly, nonnull) TLTwincodeOutbound *twincodeOutbound;
-@property (nonatomic, readonly, nonnull) TLTwincodeInbound *twincodeInbound;
-@property (nonatomic, readonly, nonnull) TLImageId *invitationAvatarId;
-@property (nonatomic, readonly, nonnull) TLDescriptorId *descriptorId;
+@property (nonatomic, readonly, nullable) TLDescriptorId *descriptorId;
+@property (nonatomic, readonly, nullable) TLInvitationCode *invitationCode;
 @property (nonatomic, readonly) BOOL keepDescriptor;
 
 @property (nonatomic, readonly, nonnull) TLDeleteInvitationExecutorConversationServiceDelegate *conversationServiceDelegate;
 
 - (void)onTwinlifeReady;
 
+- (void)onTwinlifeOnline;
+
 - (void)onOperation;
+
+- (void)onDeleteInvitationCode:(TLBaseServiceErrorCode)errorCode;
 
 - (void)onMarkDescriptorDeleted:(nonnull TLDescriptor *)descriptor;
 
@@ -134,11 +139,12 @@ static const int DELETE_INVITATION_DESCRIPTOR_DONE = 1 << (TL_DELETE_OBJECT_LAST
     
     if (self) {
         _invitation = invitation;
-        _twincodeInbound = [invitation twincodeInbound];
-        _twincodeOutbound = [invitation twincodeOutbound];
-        _invitationAvatarId = [invitation avatarId];
         _descriptorId = [invitation descriptorId];
         _keepDescriptor = keepDescriptor;
+
+        // When the invitation twincode is deleted (see TLDeleteObjectExecutor), the server also deletes its invitation code.
+        // Without a twincode (it was given to a contact or an authenticator), the invitation code must be deleted separately.
+        _invitationCode = invitation.twincodeInbound.twincodeFactoryId ? nil : invitation.invitationCode;
 
         _conversationServiceDelegate = [[TLDeleteInvitationExecutorConversationServiceDelegate alloc] initWithExecutor:self];
     }
@@ -154,6 +160,17 @@ static const int DELETE_INVITATION_DESCRIPTOR_DONE = 1 << (TL_DELETE_OBJECT_LAST
     [super onTwinlifeReady];
 }
 
+- (void)onTwinlifeOnline {
+    DDLogVerbose(@"%@ onTwinlifeOnline", LOG_TAG);
+
+    if (self.restarted) {
+        if ((self.state & DELETE_INVITATION_CODE) != 0 && (self.state & DELETE_INVITATION_CODE_DONE) == 0) {
+            self.state &= ~DELETE_INVITATION_CODE;
+        }
+    }
+    [super onTwinlifeOnline];
+}
+
 - (void)onOperation {
     DDLogVerbose(@"%@ onOperation", LOG_TAG);
     
@@ -162,7 +179,26 @@ static const int DELETE_INVITATION_DESCRIPTOR_DONE = 1 << (TL_DELETE_OBJECT_LAST
     }
 
     //
-    // Step 3: delete the invitation descriptor.
+    // Step 1: delete the invitation code when there is no invitation twincode to delete.
+    //
+    if (self.invitationCode) {
+
+        if ((self.state & DELETE_INVITATION_CODE) == 0) {
+            self.state |= DELETE_INVITATION_CODE;
+
+            DDLogVerbose(@"%@ deleteInvitationCodeWithCode: %@", LOG_TAG, self.invitationCode.code);
+            [[self.twinmeContext getTwincodeOutboundService] deleteInvitationCodeWithCode:self.invitationCode.code withBlock:^(TLBaseServiceErrorCode errorCode) {
+                [self onDeleteInvitationCode:errorCode];
+            }];
+            return;
+        }
+        if ((self.state & DELETE_INVITATION_CODE_DONE) == 0) {
+            return;
+        }
+    }
+
+    //
+    // Step 2: delete the invitation descriptor.
     //
     if (self.descriptorId && !self.keepDescriptor) {
     
@@ -179,7 +215,23 @@ static const int DELETE_INVITATION_DESCRIPTOR_DONE = 1 << (TL_DELETE_OBJECT_LAST
         }
     }
 
+    //
+    // Step 3: unbind the inbound twincode, delete the twincode, the identity image and the object.
+    //
     [super onOperation];
+}
+
+- (void)onDeleteInvitationCode:(TLBaseServiceErrorCode)errorCode {
+    DDLogVerbose(@"%@ onDeleteInvitationCode: %d", LOG_TAG, errorCode);
+
+    if (errorCode != TLBaseServiceErrorCodeSuccess) {
+
+        [self onErrorWithOperationId:DELETE_INVITATION_CODE errorCode:errorCode errorParameter:nil];
+        return;
+    }
+
+    self.state |= DELETE_INVITATION_CODE_DONE;
+    [self onOperation];
 }
 
 - (void)onMarkDescriptorDeleted:(nonnull TLDescriptor *)descriptor {
@@ -202,7 +254,13 @@ static const int DELETE_INVITATION_DESCRIPTOR_DONE = 1 << (TL_DELETE_OBJECT_LAST
     if (errorCode == TLBaseServiceErrorCodeItemNotFound || errorCode == TLBaseServiceErrorCodeExpired) {
         switch (operationId) {
 
+            case DELETE_INVITATION_CODE:
+                self.state |= DELETE_INVITATION_CODE_DONE;
+                [self onOperation];
+                return;
+
             case DELETE_INVITATION_DESCRIPTOR:
+                // Reported through the conversation service delegate which calls onOperation after this method.
                 self.state |= DELETE_INVITATION_DESCRIPTOR_DONE;
                 return;
 

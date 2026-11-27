@@ -54,6 +54,8 @@
 @class TLTwinmeAction;
 @class TLFindResult;
 @class TLTwincodeURI;
+@class TLAuthenticator;
+@class TLAuthenticatorRequest;
 
 @protocol TLTwinmeContextDelegate <TLTwinlifeContextDelegate>
 @optional
@@ -77,6 +79,8 @@
 - (void)onCreateInvitationWithRequestId:(int64_t)requestId invitation:(nonnull TLInvitation *)invitation;
 
 - (void)onDeleteInvitationWithRequestId:(int64_t)requestId invitationId:(nonnull NSUUID *)invitationId;
+
+- (void)onDeleteAuthenticatorWithRequestId:(int64_t)requestId authenticatorId:(nonnull NSUUID *)authenticatorId;
 
 - (void)onCreateGroupWithRequestId:(int64_t)requestId group:(nonnull TLGroup *)group conversation:(nonnull id<TLGroupConversation>)conversation;
 
@@ -146,14 +150,8 @@
 //
 // twinme URLs
 //
-// https://call.twin.me/?twincodeId=...
-+ (nonnull NSString *)CALL_ACTION;
 // https://invite.twin.me/?twincodeId=...
 + (nonnull NSString *)INVITE_ACTION;
-// https://date.card.twin.me/?id=...
-+ (nonnull NSString *)DATE_CARD_ACTION;
-// https://privilege.card.twin.me/?id=...
-+ (nonnull NSString *)PRIVILEGE_CARD_ACTION;
 
 - (nonnull instancetype)initWithTwinmeApplication:(nonnull TLTwinmeApplication *)twinmeApplication configuration:(nonnull TLTwinmeConfiguration *)configuration;
 
@@ -251,6 +249,37 @@
 - (void)getInvitationWithInvitationId:(nonnull NSUUID *)invitationId withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLInvitation * _Nullable invitation))block;
 
 - (void)deleteInvitationWithRequestId:(int64_t)requestId invitation:(nonnull TLInvitation *)invitation;
+
+# pragma mark - Authenticator management
+
+//
+// Authenticator management
+//
+
+/// Get the pending bind or authenticate request received from a service with `auth::invite` or `auth::request`.
+/// The request id is the string given by the request (the subject id and the repository content id).
+/// Returns nil if there is no pending request.
+- (nullable TLAuthenticatorRequest *)getAuthenticateRequestWithRequestId:(nonnull NSString *)requestId;
+
+/// Create the authenticator for the pending bind request after the user entered the challenge code shared with
+/// the service.  The service challenge signature is verified with the challenge code: when it is valid, the
+/// authenticator is created and the service is notified.  The BAD_SIGNATURE error is reported when the challenge
+/// code is wrong and the request is kept so that the user can enter another code.
+- (void)createAuthenticatorWithRequestId:(nonnull NSString *)authRequestId challengeCode:(nonnull NSString *)challengeCode withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLAuthenticator * _Nullable authenticator))block;
+
+/// Decline the pending bind request: the request is forgotten and the service will get a timeout.
+- (void)declineAuthenticatorWithRequestId:(nonnull NSString *)authRequestId;
+
+- (void)deleteAuthenticatorWithRequestId:(int64_t)requestId authenticator:(nonnull TLAuthenticator *)authenticator;
+
+/// Authenticate the pending authenticate request received with `auth::request` after the user entered the challenge
+/// code shared with the service.  The service challenge signature is verified with the challenge code: when it is
+/// valid, the challenge is signed by the device and the JWT token is sent to the service with `auth::response`.
+/// The BAD_SIGNATURE error is reported when the challenge code is wrong and the request is kept so that the user
+/// can enter another code.  In all other cases the request is removed.
+- (void)authenticateWithRequestId:(nonnull NSString *)authRequestId challengeCode:(nonnull NSString *)challengeCode withBlock:(nonnull void (^)(TLBaseServiceErrorCode errorCode, TLAuthenticator * _Nullable authenticator))block;
+
+- (void)findAuthenticatorsWithFilter:(nonnull TLFilter *)filter withBlock:(nonnull void (^)(NSMutableArray<TLAuthenticator *> * _Nonnull list))block;
 
 # pragma mark - Group management
 

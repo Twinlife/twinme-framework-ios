@@ -1,9 +1,10 @@
 /*
- *  Copyright (c) 2019 twinlife SA.
+ *  Copyright (c) 2019-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
  *   Stephane Carrez (Stephane.Carrez@twin.life)
+ *   Romain Kolb (romain.kolb@skyrock.com)
  */
 
 #import <Twinlife/TLDecoder.h>
@@ -79,10 +80,6 @@ static TLSerializer *TL_PUSH_NOTIFICATION_CONTENT_SERIALIZER = nil;
             [encoder writeString:@"video-call"];
             break;
 
-        case TLPeerConnectionServiceNotificationOperationVideoBell:
-            [encoder writeString:@"video-bell"];
-            break;
-
         case TLPeerConnectionServiceNotificationOperationPushMessage:
             [encoder writeString:@"push-message"];
             break;
@@ -131,8 +128,6 @@ static TLSerializer *TL_PUSH_NOTIFICATION_CONTENT_SERIALIZER = nil;
         operation = TLPeerConnectionServiceNotificationOperationAudioCall;
     } else if ([@"video-call" isEqualToString:value]) {
         operation = TLPeerConnectionServiceNotificationOperationVideoCall;
-    } else if ([@"video-bell" isEqualToString:value]) {
-        operation = TLPeerConnectionServiceNotificationOperationVideoBell;
     } else if ([@"push-message" isEqualToString:value]) {
         operation = TLPeerConnectionServiceNotificationOperationPushMessage;
     } else if ([@"push-file" isEqualToString:value]) {

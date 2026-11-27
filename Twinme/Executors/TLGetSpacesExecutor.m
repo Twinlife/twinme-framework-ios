@@ -57,7 +57,6 @@ static const int UPDATE_PROFILE_DONE = 1 << 9;
 @property (nonatomic, readonly, nonnull) NSUUID *spaceId;
 @property (nonatomic, readonly, nonnull) NSMutableArray<TLSpace *> *spaces;
 @property (nonatomic, readonly, nonnull) NSMutableArray<TLProfile *> *profiles;
-@property (nonatomic, readonly) BOOL enableSpaces;
 
 @property (nonatomic, nullable) TLSpace *defaultSpace;
 @property (nonatomic, nullable) NSMutableArray<TLProfile *> *updateProfiles;
@@ -189,15 +188,14 @@ static const int UPDATE_PROFILE_DONE = 1 << 9;
 
 @implementation TLGetSpacesExecutor
 
-- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId enableSpaces:(BOOL)enableSpaces {
-    DDLogVerbose(@"%@ initWithTwinmeContext: %@ requestId: %lld enableSpaces: %d", LOG_TAG, twinmeContext, requestId, enableSpaces);
+- (instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId {
+    DDLogVerbose(@"%@ initWithTwinmeContext: %@ requestId: %lld", LOG_TAG, twinmeContext, requestId);
     
     self = [super initWithTwinmeContext:twinmeContext requestId:requestId];
     if (self) {
 
         _profiles = [[NSMutableArray alloc] init];
         _spaces = [[NSMutableArray alloc] init];
-        _enableSpaces = enableSpaces;
 
         _twinmeContextDelegate = [[TLGetSpacesExecutorTwinmeContextDelegate alloc] initWithExecutor:self];
     }
@@ -516,16 +514,10 @@ static const int UPDATE_PROFILE_DONE = 1 << 9;
             if (!space.profile || (space.profile.priority < profile.priority)) {
                 space.profile = profile;
             }
-
-            // When spaces are disabled, we can have multiple profiles per space:
-            // remove them since they are assigned to this space.
-            if (!self.enableSpaces) {
-                [self.profiles removeObjectAtIndex:i];
-            }
         }
     }
 
-    if (self.enableSpaces && space.profile) {
+    if (space.profile) {
         [self.profiles removeObject:space.profile];
     }
     [self.spaces addObject:space];

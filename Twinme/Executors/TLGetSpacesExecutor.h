@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2019-2021 twinlife SA.
+ *  Copyright (c) 2019-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -17,7 +17,7 @@
 
 @interface TLGetSpacesExecutor : TLExecutor
 
-- (nonnull instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId enableSpaces:(BOOL)enableSpaces;
+- (nonnull instancetype)initWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext requestId:(int64_t)requestId;
 
 - (void)start;
 

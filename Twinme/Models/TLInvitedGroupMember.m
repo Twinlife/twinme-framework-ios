@@ -70,6 +70,11 @@
     // No, do not update modification date.
 }
 
+- (int64_t)creationDate {
+    
+    return self.contact.creationDate;
+}
+
 - (int64_t)modificationDate {
     
     return self.contact.modificationDate;

@@ -141,7 +141,7 @@ static const int UPDATE_MEMBER_PERMISSIONS_DONE = 1 << 5;
             if ((self.state & LIST_SECURE_ROSTER) == 0) {
                 self.state |= LIST_SECURE_ROSTER;
                 
-                [[self.twinmeContext getSecureRosterService] listRosterWithRosterId:self.rosterId afterCreationTime:0 complete:^(TLBaseServiceErrorCode errorCode, TLSecureRoster *secureRoster) {
+                [[self.twinmeContext getSecureRosterService] listRosterWithRosterId:self.rosterId signingTwincode:self.groupTwincodeOutbound afterCreationTime:0 complete:^(TLBaseServiceErrorCode errorCode, TLSecureRoster *secureRoster) {
                     [self onListRoster:secureRoster errorCode:errorCode];
                 }];
                 return;

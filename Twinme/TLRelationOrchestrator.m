@@ -25,7 +25,6 @@
 #import <Twinlife/TLRepositoryService.h>
 #import <Twinlife/TLImageService.h>
 #import <Twinlife/TLQueue.h>
-#import <Twinlife/TLFilter.h>
 #import <Twinlife/TLConfigIdentifier.h>
 
 #import "TLTwinmeContextImpl.h"
@@ -55,7 +54,6 @@
 #import "TLGroupMember.h"
 #import "TLInvitation.h"
 #import "TLInvocation.h"
-#import "TLInvitation.h"
 #import "TLCallReceiver.h"
 #import "TLAccountMigration.h"
 

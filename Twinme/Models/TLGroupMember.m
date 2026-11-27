@@ -69,6 +69,11 @@
     return self.group;
 }
 
+- (int64_t)creationDate {
+    
+    return self.group.creationDate;
+}
+
 - (NSUUID *)uuid {
 
     return self.peerTwincodeOutbound.uuid;

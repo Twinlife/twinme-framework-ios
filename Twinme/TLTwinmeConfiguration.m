@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2020-2025 twinlife SA.
+ *  Copyright (c) 2020-2026 twinlife SA.
  *  SPDX-License-Identifier: AGPL-3.0-only
  *
  *  Contributors:
@@ -18,6 +18,7 @@
 #import "TLProfile.h"
 #import "TLInvitation.h"
 #import "TLAccountMigration.h"
+#import "TLAuthenticator.h"
 
 #if 0
 static const int ddLogLevel = DDLogLevelVerbose;
@@ -34,15 +35,14 @@ static const int ddLogLevel = DDLogLevelWarning;
 
 @implementation TLTwinmeConfiguration
 
-- (nonnull instancetype)initWithName:(nonnull NSString *)applicationName applicationVersion:(nonnull NSString *)applicationVersion serializers:(nonnull NSArray<TLSerializer *> *)serializers enableKeepAlive:(BOOL)enableKeepAlive enableSetup:(BOOL)enableSetup enableCaches:(BOOL)enableCaches enableReports:(BOOL)enableReports enableInvocations:(BOOL)enableInvocations enableSpaces:(BOOL)enableSpaces refreshBadgeDelay:(NSTimeInterval)refreshBadgeDelay {
+- (nonnull instancetype)initWithName:(nonnull NSString *)applicationName applicationVersion:(nonnull NSString *)applicationVersion serializers:(nonnull NSArray<TLSerializer *> *)serializers enableKeepAlive:(BOOL)enableKeepAlive enableSetup:(BOOL)enableSetup enableCaches:(BOOL)enableCaches enableReports:(BOOL)enableReports enableInvocations:(BOOL)enableInvocations refreshBadgeDelay:(NSTimeInterval)refreshBadgeDelay modules:(nullable NSArray<TLTwinlifeModule *> *)modules {
     DDLogVerbose(@"%@ initWithServiceId", LOG_TAG);
     
     // The repository object factories in the order in which they are migrated.
-    self = [super initWithName:applicationName applicationVersion:applicationVersion serializers:serializers enableSetup:enableSetup enableCaches:enableCaches factories:[NSArray arrayWithObjects:[TLSpaceSettings FACTORY], [TLSpace FACTORY], [TLProfile FACTORY], [TLContact FACTORY], [TLGroup FACTORY], [TLInvitation FACTORY], [TLCallReceiver FACTORY], [TLAccountMigration FACTORY], nil]];
+    self = [super initWithName:applicationName applicationVersion:applicationVersion serializers:serializers enableSetup:enableSetup enableCaches:enableCaches factories:[NSArray arrayWithObjects:[TLSpaceSettings FACTORY], [TLSpace FACTORY], [TLProfile FACTORY], [TLContact FACTORY], [TLGroup FACTORY], [TLInvitation FACTORY], [TLCallReceiver FACTORY], [TLAccountMigration FACTORY], [TLAuthenticator FACTORY], nil] modules:modules];
     if (self) {
         _enableReports = enableReports;
         _enableInvocations = enableInvocations;
-        _enableSpaces = enableSpaces;
         _refreshBadgeDelay = refreshBadgeDelay;
     }
     return self;

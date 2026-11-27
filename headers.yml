@@ -14,6 +14,8 @@ targetTemplates:
         includes:
           - "Models/PhoneBookContact.h"
           - "Models/TLAccountMigration.h"
+          - "Models/TLAuthenticator.h"
+          - "Models/TLAuthenticatorProtocol.h"
           - "Models/TLCallReceiver.h"
           - "Models/TLCapabilities.h"
           - "Models/TLContact.h"
