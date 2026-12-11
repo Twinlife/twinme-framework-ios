@@ -90,6 +90,7 @@ static const int ddLogLevel = DDLogLevelWarning;
 
 @property (nullable) TLCapabilities *peerCapabilities;
 @property (nullable) TLCapabilities *localCapabilities;
+@property BOOL isRefreshing;
 
 - (nonnull instancetype)initWithIdentifier:(nonnull TLDatabaseIdentifier*)identifier uuid:(nonnull NSUUID *)uuid creationDate:(int64_t)creationDate name:(nullable NSString *)name description:(nullable NSString *)description attributes:(nullable NSArray<TLAttributeNameValue *> *)attributes modificationDate:(int64_t)modificationDate;
 
@@ -365,7 +366,7 @@ static TLGroupFactory *factory;
     return (int)[self getNumberWithName:TL_MAX_GROUP_MEMBERS defaultValue:[TLConversationService MAX_GROUP_MEMBERS]];
 }
 
-- (BOOL)needMemberRefresh {
+- (BOOL)beginMemberRefresh {
 
     if ([self secureRosterId] == nil) {
         return NO;
@@ -373,13 +374,29 @@ static TLGroupFactory *factory;
 
     int64_t now = [[NSDate date] timeIntervalSince1970] * 1000;
     int64_t lastRefresh = [self getNumberWithName:TL_REFRESH_TIME defaultValue:0];
-    return lastRefresh + TL_REFRESH_DELAY < now;
+    @synchronized (self) {
+        BOOL result = !self.isRefreshing && lastRefresh + TL_REFRESH_DELAY < now;
+        if (result) {
+            self.isRefreshing = YES;
+        }
+        return result;
+    }
 }
 
 - (void)markMemberRefreshedWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext {
     int64_t now = [[NSDate date] timeIntervalSince1970] * 1000;
 
     [self setNumberWithName:TL_REFRESH_TIME value:now twinmeContext:twinmeContext];
+
+    // Clear the refreshing in-memory flag.
+    [self setRefreshing:NO];
+}
+
+- (void)setRefreshing:(BOOL)state {
+
+    @synchronized (self) {
+        self.isRefreshing = state;
+    }
 }
 
 - (BOOL)checkInvariants {

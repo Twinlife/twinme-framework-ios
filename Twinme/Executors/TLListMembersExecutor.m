@@ -32,7 +32,6 @@ static const int ddLogLevel = DDLogLevelWarning;
 //
 
 static const int REFRESH_ROSTER = 1 << 0;
-static const int REFRESH_ROSTER_DONE = 1 << 1;
 static const int LIST_MEMBERS = 1 << 2;
 static const int FETCH_MEMBERS = 1 << 3;
 static const int GET_GROUP_MEMBER = 1 << 4;
@@ -79,7 +78,7 @@ static const int GET_GROUP_MEMBER_DONE = 1 << 5;
         _members = [[NSMutableArray alloc] init];
         _unknownMembers = [[NSMutableArray alloc] init];
         _memberTwincodes = [[NSMutableArray alloc] init];
-        _group = [twinmeContext isConnected] && [group needMemberRefresh] ? group : nil;
+        _group = [twinmeContext isConnected] && [group beginMemberRefresh] ? group : nil;
     }
     return self;
 }
@@ -112,23 +111,16 @@ static const int GET_GROUP_MEMBER_DONE = 1 << 5;
 
     //
     // Optional step: if this is a group with a secure roster, trigger a refresh by asking the list of members to the
-    // server.  Such refresh is done only once every 24 hours, if the device is connected.
+    // server.  Such refresh is done only once every 24 hours.  The refresh is asynchronous: we don't need to wait for
+    // the result, as soon as the TLRefreshRosterExecutor is created it will handle disconnect and reconnection until this is done.
     //
     if (self.group) {
         if ((self.state & REFRESH_ROSTER) == 0) {
             self.state |= REFRESH_ROSTER;
 
             TLRefreshRosterExecutor *refreshRosterExecutor = [[TLRefreshRosterExecutor alloc] initWithTwinmeContext:self.twinmeContext group:self.group withBlock:^(TLBaseServiceErrorCode errorCode) {
-                self.state |= REFRESH_ROSTER_DONE;
-                
-                [self onOperation];
             }];
             [refreshRosterExecutor start];
-            return;
-        }
-
-        if ((self.state & REFRESH_ROSTER_DONE) == 0) {
-            return;
         }
     }
 

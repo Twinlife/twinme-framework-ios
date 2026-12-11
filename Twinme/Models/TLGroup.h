@@ -83,9 +83,13 @@
 - (int)maxGroupMembers;
 
 /// Check if we must refresh the secure roster associated with the group by getting the list of members to the server.
-- (BOOL)needMemberRefresh;
+/// Set the in-memory refreshing state so that we trigger only one TLRefreshRosterExecutor.
+- (BOOL)beginMemberRefresh;
 
 /// Record the timestamp when we refreshed the secure roster.
 - (void)markMemberRefreshedWithTwinmeContext:(nonnull TLTwinmeContext *)twinmeContext;
+
+/// Set the in-memory state which indicates that we are refreshing the group with a TLRefreshRosterExecutor.
+- (void)setRefreshing:(BOOL)state;
 
 @end

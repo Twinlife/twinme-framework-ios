@@ -88,6 +88,7 @@ static const int GET_PEER_TWINCODE_DONE = 1 << 5;
         _groupIndex = 0;
         _memberIndex = 0;
         _consumer = block;
+        [group setRefreshing:YES];
     }
     return self;
 }
@@ -183,6 +184,8 @@ static const int GET_PEER_TWINCODE_DONE = 1 << 5;
     if (self.state & REFRESH_ROSTER_DONE) {
         [[self.twinmeContext getConversationService] refreshWithGroup:self.group members:self.members memberTwincodes:self.memberTwincodes];
         [self.group markMemberRefreshedWithTwinmeContext:self.twinmeContext];
+    } else {
+        [self.group setRefreshing:NO];
     }
 
     self.consumer(TLBaseServiceErrorCodeSuccess);
@@ -294,6 +297,7 @@ static const int GET_PEER_TWINCODE_DONE = 1 << 5;
         // If the group twincode or secure roster are not found, the group must be deleted.
         [self.twinmeContext deleteGroupWithRequestId:[TLBaseService DEFAULT_REQUEST_ID] group:self.group];
     }
+    [self.group setRefreshing:NO];
     self.consumer(errorCode);
 
     [super onErrorWithOperationId:operationId errorCode:errorCode errorParameter:errorParameter];
